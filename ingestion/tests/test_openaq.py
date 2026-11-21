@@ -178,3 +178,12 @@ def test_openaq_request_budget_drops_oldest_days_not_newest():
     assert conn.coverage_notes == [
         "OpenAQ AOI-DXB: sensor 10 capped at 2 requests; "
         "newest-first, complete days 2026-11-09..2026-11-14"]
+def test_openaq_hours_resolution_uses_hourly_endpoint_and_stamps_records():
+    locations = {"results": [_location(1, "Delhi-1", [_sensor(10, "pm25")])]}
+    hours = {"results": [_measurement(80.0, "2026-01-01T00:00:00Z")]}
+    conn = OpenAqConnector(http=SequencedHttp(locations, hours), api_key="k")
+    records, _ = conn.fetch_raw(aoi_id="IN-DEL-NCR", pollutants=["pm25"], date_from="2026-01-01",
+                                date_to="2026-01-30", window_days=30, resolution="hours")
+    assert conn.http.calls[1][0].endswith("/sensors/10/hours")
+    assert len(conn.http.calls) == 2
+    assert records[0]["openaq_resolution"] == "hours"

@@ -17,6 +17,7 @@ class FirmsConnector(ApiConnector):
     rate_limit_per_s = 2
 
     BASE = "https://firms.modaps.eosdis.nasa.gov/api/area/csv"
+    AVAILABILITY_URL = "https://firms.modaps.eosdis.nasa.gov/api/data_availability/csv"
 
     #: FIRMS area API accepts DAY_RANGE 1..5 per request.
     MAX_DAY_RANGE = 5
@@ -24,6 +25,22 @@ class FirmsConnector(ApiConnector):
     def __init__(self, http=None, map_key: str | None = None) -> None:
         super().__init__(http)
         self.map_key = map_key or settings.credentials.firms_map_key
+
+    def data_availability(self) -> dict[str, tuple[str, str]]:
+        """``{data_id: (min_date, max_date)}`` for every FIRMS product.
+
+        NRT products only hold the last few months; older days live in the
+        Standard Processing (``*_SP``) archive, so backfills must route by date.
+        """
+        if not self.map_key:
+            raise RuntimeError("FIRMS_MAP_KEY is not configured")
+        resp = self.http.get(f"{self.AVAILABILITY_URL}/{self.map_key}/ALL")
+        resp.raise_for_status()
+        return {
+            row["data_id"]: (row["min_date"], row["max_date"])
+            for row in parse_csv(resp.text)
+            if row.get("data_id") and row.get("min_date") and row.get("max_date")
+        }
 
     def fetch_raw(self, *, source: str = "VIIRS_NOAA20_NRT", area: str = "-10,-10,10,10",
                   days: int = 1, date: str | None = None, max_records: int | None = None,

@@ -7,11 +7,12 @@ products. Reuse its PostgreSQL offline store, online store, SQL registry, Feast
 project, and materialization service. The existing serving DuckDB file is
 mounted read-only; no new service or source-of-truth is introduced.
 
-Feature registration is not certification. The bounded 2026-11-14 refresh
-repopulated the climate products, but all four remain blocked by measured
-freshness or completeness failures. The readiness API rejects online requests
-until source validation and owner approval are complete. Do not enable blocked
-features by setting a materialization environment flag.
+Feature registration is not certification. In the 2026-11-21 refresh, surface
+air quality, trace gas, dust, vegetation, and wildfire products synchronized
+and materialized with their declared restricted uses. Dust misses the 96-hour
+freshness target in four Indian AOIs, and the climate-indicator source still
+lacks required LST fields. These gates remain in force; do not promote views
+or enable blocked features with materialization environment flags.
 
 ## Data flow
 
@@ -32,38 +33,48 @@ flowchart LR
 ```
 
 The sync preserves the 11b product output without recomputing measurements.
-`event_timestamp` is the product's `date_key` at UTC midnight; `created_timestamp`
-is the event time because the serving contract has no row-level ingestion
-timestamp. This keeps historical snapshots available for event-time PIT joins;
-late-arriving corrections are not separately time-travelable until 11b exposes
-an authoritative creation timestamp. `source_published_at` is the serving
-DuckDB file's last-modified time, used as a database-build publication proxy;
-it is not a per-table source watermark.
+`event_timestamp` is the end of the product's observation day plus the
+configured source-availability lag. `created_timestamp` is the sync time with
+a deterministic microsecond tie-breaker by feature date. It lets Feast's
+per-entity online upsert select the latest event from a full snapshot and lets
+a later sync supersede it; it does not change event-time PIT eligibility.
+`source_published_at` is the serving DuckDB file's last-modified time, used as
+a database-build publication proxy; it is not a per-table source watermark.
 `source_reference` identifies the read-only DuckDB product table. Grain
 duplicates, null keys, invalid value ranges, and configured null-rate
 violations fail the sync explicitly.
 
-## Refresh evidence — 2026-11-14
+## Refresh evidence — 2026-11-21
 
-The settled ingestion batch was transformed through climate Silver and Gold,
-then all 15 serving dbt models were rebuilt in the persistent DuckDB. All 83
-serving dbt tests passed. The refreshed Silver outputs contained 10,033 air
-quality, 173 aerosol, 520 atmospheric-column, and 468 wind rows.
+The 12-month backfill was audited, the corrected disk-backed fire Silver job
+completed, Gold was rebuilt, and the persistent serving DuckDB was rebuilt.
+Serving `dbt build --no-partial-parse` completed 16 models, 128 tests, and its
+on-run-start hook with `PASS=144 WARN=0 ERROR=0`. Feast synchronized the
+serving products and completed its readiness-gated materialization. Values
+below are measured for this refresh; they are not domain-owner certification.
 
-| Serving product | Rows / latest date | Measured gap | Sync outcome |
-|---|---|---|---|
-| Air quality | 181; 2026-11-13 | PM2.5 null 65.2%, PM10 null 77.4%; only 25 rows have both | `quality_failed` |
-| Dust | 173; 2026-11-11 | Wind speed and direction null 20.2%, above the 10% limit | `quality_failed` |
-| Climate indicators | 55; 2026-11-08 | LST and SST are null for all rows; NDVI and NDWI are present | `quality_failed` |
-| Vegetation health | 55; 2026-11-08 | NDVI and valid-pixel coverage are present; EVI is unavailable | `blocked` |
+| Feature view / source product | Synchronized rows | Quality evidence | Latest observation / freshness | Readiness |
+|---|---:|---|---|---|
+| `air_quality_aoi_daily` / surface PM | 1,352 | 30-day window: 117 AOI-days; PM2.5 null 0.0%, PM10 null 5.3%; no quality errors; previous-window PSI warnings | 2026-11-20; all 4 AOIs within 24 hours (16.9 h); serving-file publication age 9.9 minutes vs 60-minute target | Restricted; scoped online/training |
+| `trace_gas_column_aoi_daily` / TROPOMI columns | 1,462 | 30-day window: 118 AOI-days; NO₂ null 9.3%; no quality errors; previous-window drift warnings | 2026-11-15; all 4 AOIs within 168 hours (136.9 h) | Restricted; training only |
+| `dust_aoi_daily` / aerosol, dust, and wind | 3,536 | 30-day window: 286 AOI-days; required AOD and wind fields had 0% null; no quality errors; AOD/UV drift warnings | Gulf AOIs: 2026-11-17 (88.9 h); 4 Indian AOIs: 2026-11-15 (136.9 h), stale against 96-hour target | Restricted; scoped online/training |
+| `climate_indicator_aoi_daily` / climate indicators | 0 written | Synced source history had 843 rows, including 71 AOI-days in the 30-day quality window; LST and LST anomaly unavailable for every AOI; SST unavailable | No eligible synchronized rows | Blocked |
+| `vegetation_health_aoi_daily` / vegetation | 539 | 30-day window: 48 AOI-days; NDVI null 0%; EVI unavailable; NDVI drift warning | 2026-11-18 (UAE) / 2026-11-17 (India); all 3 AOIs within 240 hours | Restricted; training only |
+| `wildfire_aoi_daily` / reporting AOIs | 5,505 | 30-day window: 450 AOI-days; detections and persistent detections complete; previous-window drift warning | 2026-11-20; all 15 AOIs within 24 hours (16.8 h) | Restricted; exploratory only |
 
-Every product's latest date is older than its 24-hour observation-age limit at
-the time of this validation. The feature-store sync withheld air-quality,
-dust, and climate-indicator rows after quality checks. It synchronized the
-vegetation rows with blocked readiness metadata; the materialization gate
-skipped all four climate views. The Feast/PostgreSQL integration test verified
-PIT and online retrieval using isolated test fixtures, not production
-measurements. These results do not authorize feature promotion.
+The seasonal drift baseline is insufficient for all refreshed views; previous-
+window PSI/skew alerts are retained as warnings and are not represented as
+passed validation. A live API check returned the 2026-11-20 surface-PM and
+2026-11-17 dust values for `AOI-DXB`; both were within their observation-age
+SLAs and the air-quality publication proxy was within its 60-minute target.
+The same API correctly reported the Indian dust AOIs as stale. A two-row live
+historical request joined air quality, dust, and wildfire features as of each
+entity timestamp. The Feast/PostgreSQL integration test also exercised PIT and
+online retrieval with isolated fixtures.
+
+The views remain restricted or blocked as shown above. Passing pipeline tests
+and source quality checks do not authorize operational use or feature
+promotion.
 
 ## Feature catalog
 
@@ -107,8 +118,12 @@ The existing Airflow materialization DAG runs hourly and invokes the
 token-protected `/internal/materialize` endpoint. The sync reads the four
 serving tables from the existing DuckDB file mounted read-only at
 `/opt/serving/serving_products.duckdb`; it writes idempotently to the existing
-`feast.source_*` tables. Feast incremental runs use the configured view
-definitions. Explicit start/end dates continue to support bounded backfills.
+`feast.source_*` tables. Climate and EO online materialization starts at the
+oldest latest-available event timestamp across AOIs, ensuring each AOI's
+current row is replayed even when a late source refresh falls behind Feast's
+incremental event-time cursor. Offline PIT retrieval retains the full bounded
+source history. Other views retain Feast incremental materialization.
+Explicit start/end dates continue to support bounded backfills.
 
 Hourly scheduling is the target refresh cadence for air quality, not a claim
 that the upstream product is streaming or hourly. The API reports event-time

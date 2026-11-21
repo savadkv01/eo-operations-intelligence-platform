@@ -42,6 +42,11 @@ Code: [transformation/common/spark.py](../../transformation/common/spark.py)
 - Bounded streaming state via watermark (2 min).
 - `max_active_runs=1` in Airflow.
 - Small shuffle partition count; DuckDB for in-memory Gold marts.
+- Annual FIRMS Silver replays use 16 MiB input partitions and 5,000-row driver
+  batches with disk-backed deduplication, written to staging before promotion;
+  avoid `collect()` on historical Bronze data.
+- Gold Spark reads use `toLocalIterator()` to avoid materializing a second
+  driver-side copy of each Silver dataset.
 
 ## Cross References
 

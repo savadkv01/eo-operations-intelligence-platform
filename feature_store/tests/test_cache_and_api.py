@@ -33,15 +33,15 @@ def test_readiness_endpoint_discloses_blockers_and_use_limits():
     assert response.json()["as_of"] == feature_api.READINESS_AS_OF
     readiness = {item["view"]: item for item in response.json()["features"]}
     assert readiness["scene_catalog_metadata"]["allowed_use"] == "catalog_discovery_only"
-    assert readiness["wildfire_aoi_daily"]["status"] == "blocked"
+    assert readiness["wildfire_aoi_daily"]["status"] == "restricted"
     assert readiness["air_quality_aoi_daily"]["sla_hours"] == 24
     assert readiness["air_quality_aoi_daily"]["publication_sla_minutes"] == 60
-    assert readiness["dust_aoi_daily"]["status"] == "blocked"
+    assert readiness["dust_aoi_daily"]["status"] == "restricted"
     assert readiness["climate_indicator_aoi_daily"]["status"] == "blocked"
-    assert readiness["vegetation_health_aoi_daily"]["status"] == "blocked"
+    assert readiness["vegetation_health_aoi_daily"]["status"] == "restricted"
 
 
-def test_online_endpoint_rejects_blocked_feature_views_before_database_access():
+def test_online_endpoint_rejects_research_only_views_before_database_access():
     response = TestClient(feature_api.app).post(
         "/features/online",
         json={
@@ -50,19 +50,21 @@ def test_online_endpoint_rejects_blocked_feature_views_before_database_access():
         },
     )
     assert response.status_code == 409
-    assert response.json()["detail"]["features"][0]["work_package"] == "WP1"
+    assert response.json()["detail"]["features"][0]["allowed_use"] == (
+        "exploratory_training_and_research"
+    )
 
 
 def test_online_endpoint_keeps_climate_features_blocked_before_database_access():
     response = TestClient(feature_api.app).post(
         "/features/online",
         json={
-            "feature_refs": ["air_quality_aoi_daily:pm25_mean"],
+            "feature_refs": ["climate_indicator_aoi_daily:lst_c"],
             "entity_rows": [{"aoi_key": "AOI-001"}],
         },
     )
     assert response.status_code == 409
-    assert response.json()["detail"]["features"][0]["work_package"] == "WP3"
+    assert response.json()["detail"]["features"][0]["work_package"] == "WP2"
 
 
 def test_online_endpoint_reports_stale_scene_metadata(monkeypatch):
@@ -74,7 +76,7 @@ def test_online_endpoint_reports_stale_scene_metadata(monkeypatch):
             }
 
     class _Store:
-        def get_online_features(self, *, features, entity_rows):
+        def get_online_features(self, *, features, entity_rows, full_feature_names=False):
             return _Job()
 
     monkeypatch.setattr(feature_api, "_cache", FeatureResponseCache())
@@ -113,7 +115,8 @@ def test_online_endpoint_reports_freshness_per_feature_view(monkeypatch):
             }
 
     class _Store:
-        def get_online_features(self, *, features, entity_rows):
+        def get_online_features(self, *, features, entity_rows, full_feature_names=False):
+            assert full_feature_names
             return _Job()
 
     readiness = dict(feature_api.FEATURE_READINESS)
@@ -160,7 +163,7 @@ def test_online_endpoint_marks_cached_fallback_as_degraded(monkeypatch):
             }
 
     class _Store:
-        def get_online_features(self, *, features, entity_rows):
+        def get_online_features(self, *, features, entity_rows, full_feature_names=False):
             return _Job()
 
     monkeypatch.setattr(

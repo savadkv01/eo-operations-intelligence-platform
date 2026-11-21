@@ -160,6 +160,10 @@ class ClimateSettings:
     #: VIIRS I-band fields). One sensor per day avoids double counting, as the
     #: satellite is part of the Silver fire key.
     firms_source: str = field(default_factory=lambda: _get("FIRMS_SOURCE", "VIIRS_NOAA20_NRT"))
+    #: Same sensor's Standard Processing archive for days before the NRT feed's
+    #: first available date (12-month backfill; FIRMS keeps NRT for months only).
+    firms_archive_source: str = field(
+        default_factory=lambda: _get("FIRMS_ARCHIVE_SOURCE", "VIIRS_NOAA20_SP"))
     #: OpenAQ ground-station pollutants (canonical lowercase parameter codes).
     openaq_pollutants: tuple[str, ...] = ("pm25", "pm10", "o3", "no2", "co", "so2")
     #: TROPOMI (Sentinel-5P) products via the Sentinel Hub Statistical API.

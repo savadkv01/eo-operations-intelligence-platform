@@ -11,6 +11,7 @@ from feature_store.database import configure_registry_url, connect, initialize_s
 from feature_store.materialize.temporal import add_temporal_features
 from feature_store.materialize import gold_sync
 from feature_store.quality.climate import (
+    QualityAssessment,
     climate_distribution_report,
     validate_climate_feature_rows,
 )
@@ -31,6 +32,7 @@ from feature_views import (  # noqa: E402
     air_quality_aoi_daily,
     climate_indicator_aoi_daily,
     dust_aoi_daily,
+    trace_gas_column_aoi_daily,
     vegetation_health_aoi_daily,
     wildfire_aoi_daily,
 )
@@ -41,6 +43,7 @@ def test_climate_views_reuse_aoi_and_are_registered_with_temporal_fields():
     views = {view.name: view for view in FEATURE_VIEWS}
     expected_names = {
         "air_quality_aoi_daily",
+        "trace_gas_column_aoi_daily",
         "dust_aoi_daily",
         "climate_indicator_aoi_daily",
         "vegetation_health_aoi_daily",
@@ -51,10 +54,12 @@ def test_climate_views_reuse_aoi_and_are_registered_with_temporal_fields():
         assert views[name].entities == [aoi.name]
 
     air_fields = {field.name for field in air_quality_aoi_daily.schema}
+    trace_gas_fields = {field.name for field in trace_gas_column_aoi_daily.schema}
     dust_fields = {field.name for field in dust_aoi_daily.schema}
     climate_fields = {field.name for field in climate_indicator_aoi_daily.schema}
     vegetation_fields = {field.name for field in vegetation_health_aoi_daily.schema}
-    assert {"pm25_mean", "pm10_mean", "no2_column_mean", "aqi_band", "pm25_7d_mean"} <= air_fields
+    assert {"pm25_mean", "pm10_mean", "aqi_band", "pm25_7d_mean"} <= air_fields
+    assert {"no2_column_mean", "so2_column_mean", "co_column_mean", "o3_column_mean"} <= trace_gas_fields
     assert {"aod_mean", "wind_speed_mean", "wind_dir_dominant", "transport_flag"} <= dust_fields
     assert {"lst_anomaly_c", "ndvi_mean", "sst_anomaly_c"} <= climate_fields
     assert {"ndvi_trend_30d", "crop_stress_flag"} <= vegetation_fields
@@ -132,6 +137,28 @@ def test_climate_distribution_report_checks_psi_and_skew():
     assert report["pm25_mean"]["skew_status"] == "warn"
 
 
+def test_quality_report_storage_errors_are_not_suppressed(monkeypatch):
+    def fail_connect():
+        raise RuntimeError("quality report unavailable")
+
+    monkeypatch.setattr(gold_sync, "connect", fail_connect)
+    assessment = QualityAssessment(
+        view="air_quality_aoi_daily",
+        errors=[],
+        warnings=[],
+        metrics={},
+    )
+
+    with pytest.raises(RuntimeError, match="quality report unavailable"):
+        gold_sync._record_quality(
+            "air_quality_aoi_daily",
+            "restricted",
+            1,
+            assessment,
+            {},
+        )
+
+
 def test_climate_sync_preserves_serving_lineage_and_event_time(monkeypatch, tmp_path):
     class _Cursor:
         def __init__(self):
@@ -143,6 +170,10 @@ def test_climate_sync_preserves_serving_lineage_and_event_time(monkeypatch, tmp_
 
         def __exit__(self, exc_type, exc_value, traceback):
             return False
+
+        def execute(self, statement, params=None):
+            self.statement = statement
+            self.params = params
 
         def executemany(self, statement, rows):
             self.statement = statement
@@ -161,34 +192,47 @@ def test_climate_sync_preserves_serving_lineage_and_event_time(monkeypatch, tmp_
         def cursor(self):
             return self.recorded_cursor
 
+        def execute(self, statement, params=None):
+            self.quality_statement = statement
+            self.quality_params = params
+
     connection = _Connection()
     monkeypatch.setattr(gold_sync, "connect", lambda: connection)
     event_time = datetime(2026, 1, 1, tzinfo=timezone.utc)
     database_path = tmp_path / "serving.duckdb"
     database_path.touch()
-    result = gold_sync._sync_climate_product(
-        "serving_air_quality_daily",
-        gold_sync._CLIMATE_PRODUCTS["serving_air_quality_daily"],
+    result = gold_sync._sync_climate_view(
+        gold_sync._CLIMATE_VIEW_SPECS["air_quality_aoi_daily"],
         [
             {
                 "aoi_key": "AOI-1",
                 "date_key": event_time.date(),
                 "pm25_mean": 10.0,
                 "pm10_mean": 20.0,
+                "aqi_standard": "US_EPA_PRE2024",
                 "aqi_band": "Good",
-            }
+            },
+            {
+                "aoi_key": "AOI-1",
+                "date_key": (event_time + timedelta(days=1)).date(),
+                "pm25_mean": 12.0,
+                "pm10_mean": 22.0,
+                "aqi_standard": "US_EPA_PRE2024",
+                "aqi_band": "Good",
+            },
         ],
         database_path,
     )
 
-    assert result.status == "blocked"
-    assert result.rows_written == 1
+    assert result.status == "restricted"
+    assert result.rows_written == 2
     assert "source_air_quality_daily" in connection.recorded_cursor.statement
-    assert connection.recorded_cursor.rows[0][1] == event_time
-    assert connection.recorded_cursor.rows[0][2] == event_time
+    expected_event_time = gold_sync.availability_timestamp(event_time.date(), 2)
+    assert connection.recorded_cursor.rows[0][1] == expected_event_time
+    assert connection.recorded_cursor.rows[0][2] > expected_event_time
+    assert connection.recorded_cursor.rows[1][2] > connection.recorded_cursor.rows[0][2]
     assert connection.recorded_cursor.rows[0][4] == 10.0
-    assert connection.recorded_cursor.rows[0][4 + 8] is None
-    assert connection.recorded_cursor.rows[0][-4] is not None
+    assert connection.recorded_cursor.rows[0][-2] == "restricted"
     assert "serving_air_quality_daily" in connection.recorded_cursor.rows[0][-1]
 
 
@@ -205,6 +249,7 @@ def test_climate_sync_reads_only_serving_product_tables(monkeypatch, tmp_path):
                 date_key DATE,
                 pm25_mean DOUBLE,
                 pm10_mean DOUBLE,
+                aqi_standard VARCHAR,
                 aqi_band VARCHAR
             )
             """
@@ -212,7 +257,7 @@ def test_climate_sync_reads_only_serving_product_tables(monkeypatch, tmp_path):
         database.execute(
             """
             INSERT INTO serving.serving_air_quality_daily
-            VALUES ('AOI-1', DATE '2026-01-01', 10.0, 20.0, 'Good')
+            VALUES ('AOI-1', DATE '2026-01-01', 10.0, 20.0, 'US_EPA_PRE2024', 'Good')
             """
         )
 
@@ -222,6 +267,10 @@ def test_climate_sync_reads_only_serving_product_tables(monkeypatch, tmp_path):
 
         def __exit__(self, exc_type, exc_value, traceback):
             return False
+
+        def execute(self, statement, params=None):
+            self.statement = statement
+            self.params = params
 
         def executemany(self, statement, rows):
             self.rows = rows
@@ -236,18 +285,23 @@ def test_climate_sync_reads_only_serving_product_tables(monkeypatch, tmp_path):
         def cursor(self):
             return _Cursor()
 
+        def execute(self, statement, params=None):
+            return None
+
     monkeypatch.setattr(gold_sync, "_serving_db_path", lambda: database_path)
     monkeypatch.setattr(gold_sync, "connect", _Connection)
     results = gold_sync.sync_climate_serving_products()
 
     assert [result.source for result in results] == [
-        "serving_air_quality_daily",
-        "serving_dust_event_daily",
-        "serving_climate_indicator_daily",
-        "serving_vegetation_health_daily",
+        "serving_air_quality_daily->air_quality_aoi_daily",
+        "serving_air_quality_daily->trace_gas_column_aoi_daily",
+        "serving_dust_event_daily->dust_aoi_daily",
+        "serving_climate_indicator_daily->climate_indicator_aoi_daily",
+        "serving_vegetation_health_daily->vegetation_health_aoi_daily",
+        "serving_wildfire_daily->wildfire_aoi_daily",
     ]
     assert results[0].rows_written == 1
-    assert results[0].status == "blocked"
+    assert results[0].status == "restricted"
     assert all(result.status == "no_data" for result in results[1:])
 
 
@@ -267,8 +321,8 @@ def test_climate_and_eo_features_support_point_in_time_and_online_retrieval():
     store.apply([*ENTITIES, *FEATURE_VIEWS, *FEATURE_SERVICES])
 
     marker = f"TEST-AOI-{uuid4().hex[:12]}"
-    first = datetime(2026, 6, 1, tzinfo=timezone.utc)
-    second = datetime(2026, 6, 2, tzinfo=timezone.utc)
+    first = datetime(2000, 6, 1, tzinfo=timezone.utc)
+    second = datetime(2000, 6, 2, tzinfo=timezone.utc)
     source_reference = "feature_store/tests/test_climate_features.py"
     created = first + timedelta(hours=1)
     feature_rows = [

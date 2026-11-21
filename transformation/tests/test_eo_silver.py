@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import json
+import sqlite3
+
 from transformation.batch.bronze_to_silver import (
+    _clean_fire_batch,
+    _upsert_fire_rows,
     silver_ems_aoi,
     silver_fire,
     silver_index,
@@ -29,6 +34,32 @@ def test_silver_fire_rejects_bad_geo():
     result = silver_fire(bad)
     assert not result.rows
     assert "range:latitude" in result.quarantine[0]["_reasons"]
+
+
+def test_fire_batch_cleaning_counts_invalid_rows(fire_records):
+    rows, quarantined = _clean_fire_batch(
+        [fire_records[0], {"latitude": 999, "longitude": 0}]
+    )
+    assert len(rows) == 1
+    assert quarantined == 1
+
+
+def test_fire_disk_deduplication_keeps_the_last_seen_version(fire_records):
+    first = silver_fire([fire_records[0]]).rows[0]
+    latest = {**first, "_ingest_id": "latest-ingest"}
+    connection = sqlite3.connect(":memory:")
+    connection.execute(
+        "CREATE TABLE fire_rows (fire_key TEXT PRIMARY KEY, payload TEXT NOT NULL)"
+    )
+
+    _upsert_fire_rows(connection, [first])
+    _upsert_fire_rows(connection, [latest])
+    saved = connection.execute(
+        "SELECT payload FROM fire_rows WHERE fire_key = ?", (first["fire_key"],)
+    ).fetchone()
+
+    assert json.loads(saved[0]) == latest
+    connection.close()
 
 
 def test_silver_fire_feeds_gold_earth_observation(fire_records):

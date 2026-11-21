@@ -20,6 +20,11 @@ class FeatureReadiness:
     use: str
     max_age_hours: int
     publication_sla_minutes: int | None
+    #: Hours after the observation day closes before the upstream product is
+    #: published; added to event_timestamp for point-in-time correctness.
+    availability_lag_hours: int = 0
+    #: AOIs whose rows the gate admits (empty = every AOI the product carries).
+    scope_aois: tuple[str, ...] = ()
 
 
 def _load_manifest(path: Path | None = None) -> dict[str, Any]:
@@ -49,6 +54,8 @@ def _parse_readiness(manifest: dict[str, Any]) -> dict[str, FeatureReadiness]:
                 if raw.get("publication_sla_minutes") is not None
                 else None
             ),
+            availability_lag_hours=int(raw.get("availability_lag_hours", 0)),
+            scope_aois=tuple(raw.get("scope_aois") or ()),
         )
     return entries
 

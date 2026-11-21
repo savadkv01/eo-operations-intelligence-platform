@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -71,7 +71,19 @@ def build_training_dataset(
     label_column: str,
     split_seed: str = "space-platform-v1",
     train_fraction: float = 0.8,
+    full_feature_names: bool = False,
+    manifest_extras: dict[str, Any] | None = None,
+    time_split_at: datetime | None = None,
+    embargo: timedelta = timedelta(0),
 ) -> TrainingDataset:
+    """Point-in-time training set with a reproducible version hash.
+
+    Default split hashes ``entity_key`` (no entity in both sets). With
+    ``time_split_at`` the split is temporal instead - the right choice for
+    autocorrelated AOI/day climate series: validation is every row at/after the
+    cutoff, and training rows within ``embargo`` before it are dropped so a
+    forward-looking label (e.g. next-day dust) cannot straddle the boundary.
+    """
     required = {entity_key, "event_timestamp", label_column}
     missing = required.difference(entity_dataframe.columns)
     if missing:
@@ -87,6 +99,11 @@ def build_training_dataset(
     if not feature_refs:
         raise ValueError("At least one feature reference is required.")
 
+    if time_split_at is not None and time_split_at.tzinfo is None:
+        raise ValueError("time_split_at must be timezone-aware.")
+    if embargo < timedelta(0):
+        raise ValueError("embargo must not be negative.")
+
     ordered_refs = tuple(sorted(set(feature_refs)))
     if len(ordered_refs) != len(feature_refs):
         raise ValueError("Feature references must be unique.")
@@ -94,10 +111,24 @@ def build_training_dataset(
     output = store.get_historical_features(
         entity_df=entity_dataframe.copy(),
         features=list(ordered_refs),
+        full_feature_names=full_feature_names,
     ).to_df()
-    output["_is_train"] = output[entity_key].map(
-        lambda value: _split_for_entity(value, split_seed, train_fraction)
-    )
+    timestamps = pd.to_datetime(output["event_timestamp"], utc=True)
+    if time_split_at is None:
+        output["_is_train"] = output[entity_key].map(
+            lambda value: _split_for_entity(value, split_seed, train_fraction)
+        )
+        split = {"split_strategy": "entity_hash"}
+    else:
+        cutoff = pd.Timestamp(time_split_at)
+        output["_is_train"] = timestamps < cutoff
+        output = output.loc[(timestamps >= cutoff) | (timestamps < cutoff - embargo)]
+        timestamps = pd.to_datetime(output["event_timestamp"], utc=True)
+        split = {
+            "split_strategy": "time",
+            "time_split_at": cutoff.isoformat(),
+            "embargo_hours": embargo.total_seconds() / 3600,
+        }
     frame_hash = _frame_digest(
         output.drop(columns=["_is_train"]),
         [entity_key, "event_timestamp"],
@@ -108,6 +139,7 @@ def build_training_dataset(
             "split_seed": split_seed,
             "train_fraction": train_fraction,
             "data_hash": frame_hash,
+            **split,
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -133,6 +165,8 @@ def build_training_dataset(
         "event_time_min": timestamps.min().isoformat(),
         "event_time_max": timestamps.max().isoformat(),
         "data_hash": frame_hash,
+        **split,
+        **(manifest_extras or {}),
     }
     return TrainingDataset(
         dataset_version=dataset_version,

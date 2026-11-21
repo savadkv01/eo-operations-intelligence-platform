@@ -14,7 +14,7 @@ class _RetrievalJob:
 
 
 class _FeatureStoreStub:
-    def get_historical_features(self, *, entity_df, features):
+    def get_historical_features(self, *, entity_df, features, full_feature_names=False):
         assert features == ["satellite_health_daily:health_score"]
         result = entity_df.copy()
         result["satellite_health_daily__health_score"] = 0.75

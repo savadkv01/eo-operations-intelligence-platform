@@ -250,3 +250,72 @@ CREATE TABLE IF NOT EXISTS feast.source_vegetation_health_daily (
     source_reference TEXT NOT NULL,
     PRIMARY KEY (aoi_key, event_timestamp)
 );
+
+-- Phase 13b (feature version 2): QA-aware AQ scope, trace-gas columns split,
+-- aerosol typing + wind vectors, dense wildfire EO context, quality reports.
+ALTER TABLE feast.source_air_quality_daily
+    ADD COLUMN IF NOT EXISTS pm_coverage TEXT,
+    ADD COLUMN IF NOT EXISTS aqi_standard TEXT,
+    ADD COLUMN IF NOT EXISTS region TEXT;
+
+CREATE TABLE IF NOT EXISTS feast.source_trace_gas_daily (
+    aoi_key TEXT NOT NULL,
+    event_timestamp TIMESTAMPTZ NOT NULL,
+    created_timestamp TIMESTAMPTZ NOT NULL,
+    feature_date TEXT NOT NULL,
+    no2_column_mean DOUBLE PRECISION,
+    so2_column_mean DOUBLE PRECISION,
+    co_column_mean DOUBLE PRECISION,
+    o3_column_mean DOUBLE PRECISION,
+    no2_column_7d_mean DOUBLE PRECISION,
+    no2_column_change_per_day DOUBLE PRECISION,
+    days_since_previous_observation BIGINT,
+    region TEXT,
+    source_published_at TEXT,
+    data_nature TEXT NOT NULL,
+    readiness_status TEXT NOT NULL,
+    source_reference TEXT NOT NULL,
+    PRIMARY KEY (aoi_key, event_timestamp)
+);
+
+ALTER TABLE feast.source_dust_daily
+    ADD COLUMN IF NOT EXISTS smoke_fraction DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS dust_fraction DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS aerosol_type TEXT,
+    ADD COLUMN IF NOT EXISTS wind_u_ms DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS wind_v_ms DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS aod_30d_mean DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS wind_speed_7d_mean DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS dust_flag_7d_sum BIGINT,
+    ADD COLUMN IF NOT EXISTS region TEXT;
+
+ALTER TABLE feast.source_climate_indicator_daily
+    ADD COLUMN IF NOT EXISTS region TEXT;
+
+ALTER TABLE feast.source_vegetation_health_daily
+    ADD COLUMN IF NOT EXISTS crop_stress_applicable BOOLEAN,
+    ADD COLUMN IF NOT EXISTS region TEXT;
+
+ALTER TABLE feast.source_wildfire_aoi_daily
+    ADD COLUMN IF NOT EXISTS persistent_detections BIGINT,
+    ADD COLUMN IF NOT EXISTS detections_7d_sum BIGINT,
+    ADD COLUMN IF NOT EXISTS detections_30d_sum BIGINT,
+    ADD COLUMN IF NOT EXISTS detections_change_per_day DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS max_frp_7d_mean DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS days_since_previous_observation BIGINT,
+    ADD COLUMN IF NOT EXISTS source_published_at TEXT,
+    ADD COLUMN IF NOT EXISTS region TEXT;
+
+CREATE TABLE IF NOT EXISTS feast.feature_quality_report (
+    report_id BIGSERIAL PRIMARY KEY,
+    view_name TEXT NOT NULL,
+    generated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    sync_status TEXT NOT NULL,
+    rows_written BIGINT NOT NULL,
+    feature_version TEXT NOT NULL,
+    assessment JSONB NOT NULL,
+    drift JSONB NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS feature_quality_report_view_time
+    ON feast.feature_quality_report (view_name, generated_at DESC);

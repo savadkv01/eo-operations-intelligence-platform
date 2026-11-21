@@ -282,7 +282,10 @@ def run_gold_spark(seed_path: str | None = None) -> None:  # pragma: no cover - 
         except AnalysisException:
             print(f"[run_gold] silver source not found, skipping: {entity}")
             return []
-        rows = [row.asDict(recursive=True) for row in frame.collect()]
+        rows = [
+            row.asDict(recursive=True)
+            for row in frame.toLocalIterator(prefetchPartitions=False)
+        ]
         print(f"[run_gold] read silver_{entity}: {len(rows)} row(s)")
         return rows
 

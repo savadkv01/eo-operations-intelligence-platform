@@ -7,9 +7,11 @@ from feast.infra.offline_stores.contrib.postgres_offline_store.postgres_source i
 from feast.types import Bool, Float32, Int64, String
 
 from climate.feature_views import (
+    CLIMATE_FEATURE_VERSION,
     air_quality_aoi_daily,
     climate_indicator_aoi_daily,
     dust_aoi_daily,
+    trace_gas_column_aoi_daily,
     vegetation_health_aoi_daily,
 )
 from entities import (
@@ -21,6 +23,7 @@ from entities import (
     vessel,
     weather_scope,
 )
+from feature_store.readiness import FEATURE_READINESS
 
 
 def _source(table: str) -> PostgreSQLSource:
@@ -118,18 +121,38 @@ space_weather_daily = FeatureView(
 wildfire_aoi_daily = FeatureView(
     name="wildfire_aoi_daily",
     entities=[aoi],
-    ttl=timedelta(days=30),
+    ttl=timedelta(days=3),
     schema=[
         Field(name="detections", dtype=Int64),
+        Field(name="persistent_detections", dtype=Int64),
         Field(name="mean_frp", dtype=Float32),
         Field(name="max_frp", dtype=Float32),
         Field(name="ems_corroborated", dtype=Bool),
         Field(name="area_km2", dtype=Float32),
-        *_meta_fields(),
+        Field(name="detections_7d_sum", dtype=Int64),
+        Field(name="detections_30d_sum", dtype=Int64),
+        Field(name="detections_change_per_day", dtype=Float32),
+        Field(name="max_frp_7d_mean", dtype=Float32),
+        Field(name="days_since_previous_observation", dtype=Int64),
+        Field(name="feature_date", dtype=String),
+        Field(name="region", dtype=String),
+        Field(name="source_published_at", dtype=String),
+        Field(name="data_nature", dtype=String),
+        Field(name="readiness_status", dtype=String),
     ],
     source=_source("source_wildfire_aoi_daily"),
-    tags={"readiness": "blocked", "use": "not_available"},
-    description="AOI daily summary; blocked until all source detections reconcile to matched or unmatched.",
+    tags={
+        "readiness": FEATURE_READINESS["wildfire_aoi_daily"].status,
+        "use": FEATURE_READINESS["wildfire_aoi_daily"].use,
+        "version": CLIMATE_FEATURE_VERSION,
+        "grain": "aoi_day",
+    },
+    description=(
+        "EO context: VIIRS active-fire vegetation detections per reporting AOI/day "
+        "(persistent industrial heat sources counted separately). Dense daily "
+        "calendar: a day with no detection is an explicit zero row, so point-in-time "
+        "lookups never carry an older fire count forward."
+    ),
 )
 
 spectral_index_daily = FeatureView(
@@ -189,6 +212,7 @@ FEATURE_VIEWS = [
     scene_catalog_metadata,
     vessel_activity_daily,
     air_quality_aoi_daily,
+    trace_gas_column_aoi_daily,
     dust_aoi_daily,
     climate_indicator_aoi_daily,
     vegetation_health_aoi_daily,
@@ -205,15 +229,30 @@ FEATURE_SERVICES = [
         features=[scene_catalog_metadata],
         tags={"readiness": "restricted"},
     ),
+    # Training: EO fire context + surface PM + trace-gas columns + aerosol/wind
+    # + vegetation, all AOI/day and point-in-time joined on aoi_key.
     FeatureService(
         name="climate_dust_training_service",
         features=[
             wildfire_aoi_daily,
             air_quality_aoi_daily,
+            trace_gas_column_aoi_daily,
             dust_aoi_daily,
-            climate_indicator_aoi_daily,
             vegetation_health_aoi_daily,
         ],
-        tags={"readiness": "blocked_until_source_promotion"},
+        tags={"readiness": "restricted", "version": CLIMATE_FEATURE_VERSION},
+    ),
+    # Dust/smoke transport: fire + AOD + wind (the canonical EO x climate join).
+    FeatureService(
+        name="dust_transport_training_service",
+        features=[wildfire_aoi_daily, dust_aoi_daily],
+        tags={"readiness": "restricted", "version": CLIMATE_FEATURE_VERSION},
+    ),
+    # Online: the near-real-time (24 h SLA) surface air-quality tier only.
+    FeatureService(
+        name="air_quality_online_service",
+        features=[air_quality_aoi_daily],
+        tags={"readiness": "restricted", "tier": "near_real_time",
+              "version": CLIMATE_FEATURE_VERSION},
     ),
 ]

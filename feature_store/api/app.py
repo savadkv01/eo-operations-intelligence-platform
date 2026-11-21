@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hmac
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from typing import Any
 
@@ -17,13 +17,19 @@ from feature_store.materialize.gold_sync import sync_enabled_gold_sources
 from feature_store.materialize.runner import materialize_report
 from feature_store.readiness import FEATURE_READINESS, READINESS_AS_OF
 
-app = FastAPI(title="Space Mission Feature Store", version="1.0.0")
+app = FastAPI(title="Space Mission Feature Store", version="1.1.0")
 _CLIMATE_FEATURE_VIEWS = {
     "air_quality_aoi_daily",
+    "trace_gas_column_aoi_daily",
     "dust_aoi_daily",
     "climate_indicator_aoi_daily",
     "vegetation_health_aoi_daily",
+    "wildfire_aoi_daily",
 }
+#: Readiness "use" values approved for online (serving-time) retrieval. Views
+#: approved for training/research only are refused online (HTTP 409).
+_ONLINE_USES = {"pipeline_validation", "catalog_discovery_only", "training_and_online_scoped"}
+_MAX_TRAINING_ROWS = 5000
 _cache = FeatureResponseCache(
     ttl_seconds=float(os.environ.get("FEATURE_STORE_CACHE_TTL_SECONDS", "2")),
     stale_seconds=float(os.environ.get("FEATURE_STORE_CACHE_STALE_SECONDS", "60")),
@@ -39,6 +45,22 @@ class MaterializationRequest(BaseModel):
     start_date: datetime | None = None
     end_date: datetime | None = None
     incremental: bool = True
+
+
+class HistoricalFeatureRequest(BaseModel):
+    feature_refs: list[str] = Field(min_length=1, max_length=100)
+    entity_rows: list[dict[str, Any]] = Field(min_length=1, max_length=_MAX_TRAINING_ROWS)
+
+
+def _observation_end(raw_date: Any) -> datetime:
+    """End of the observation period: a date-only feature_date closes at next midnight."""
+    text = str(raw_date)
+    parsed = datetime.fromisoformat(text)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    if len(text) == 10:
+        parsed += timedelta(days=1)
+    return parsed.astimezone(timezone.utc)
 
 
 @lru_cache(maxsize=1)
@@ -79,6 +101,8 @@ def _readiness_payload(view_names: list[str]) -> list[dict[str, Any]]:
             "work_package": entry.work_package,
             "sla_hours": entry.max_age_hours,
             "publication_sla_minutes": entry.publication_sla_minutes,
+            "availability_lag_hours": entry.availability_lag_hours,
+            "online_serving": entry.status != "blocked" and entry.use in _ONLINE_USES,
         }
         for name in view_names
     ]
@@ -124,14 +148,8 @@ def _freshness_payload(
         for raw_date in dates:
             if raw_date is None:
                 continue
-            parsed = datetime.fromisoformat(str(raw_date))
-            if parsed.tzinfo is None:
-                parsed = parsed.replace(tzinfo=timezone.utc)
             observation_ages.append(
-                max(
-                    0.0,
-                    (now - parsed.astimezone(timezone.utc)).total_seconds() / 3600,
-                )
+                max(0.0, (now - _observation_end(raw_date)).total_seconds() / 3600)
             )
         publication_ages = []
         if entry.publication_sla_minutes is not None:
@@ -224,6 +242,21 @@ def get_online_features(request: OnlineFeatureRequest) -> dict[str, Any]:
                 ],
             },
         )
+    offline_only = [
+        FEATURE_READINESS[name]
+        for name in view_names
+        if FEATURE_READINESS[name].use not in _ONLINE_USES
+    ]
+    if offline_only:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": "Feature view is approved for offline training/research only.",
+                "features": [
+                    {"view": entry.view, "allowed_use": entry.use} for entry in offline_only
+                ],
+            },
+        )
 
     payload = request.model_dump(mode="json")
     key = cache_key(payload)
@@ -248,6 +281,7 @@ def get_online_features(request: OnlineFeatureRequest) -> dict[str, Any]:
         values = _store().get_online_features(
             features=[*request.feature_refs, *hidden_refs],
             entity_rows=request.entity_rows,
+            full_feature_names=True,
         ).to_dict()
     except (psycopg.Error, SQLAlchemyError) as error:
         fallback, is_stale = _cache.get(key, allow_stale=True)
@@ -287,6 +321,153 @@ def get_online_features(request: OnlineFeatureRequest) -> dict[str, Any]:
     }
     _cache.put(key, response)
     return response
+
+
+_VIEW_TABLES = {
+    "air_quality_aoi_daily": "source_air_quality_daily",
+    "trace_gas_column_aoi_daily": "source_trace_gas_daily",
+    "dust_aoi_daily": "source_dust_daily",
+    "climate_indicator_aoi_daily": "source_climate_indicator_daily",
+    "vegetation_health_aoi_daily": "source_vegetation_health_daily",
+    "wildfire_aoi_daily": "source_wildfire_aoi_daily",
+}
+
+
+def _freshness_status(age_hours: float | None, sla_hours: int) -> str:
+    if age_hours is None:
+        return "no_data"
+    return "stale" if age_hours > sla_hours else "within_sla"
+
+
+@app.get("/features/freshness")
+def climate_freshness() -> dict[str, Any]:
+    """Per-view, per-AOI freshness of available (published) climate features vs SLA.
+
+    Age is measured from the end of the newest observation day whose
+    availability time has passed, i.e. what an online lookup can return now.
+    """
+    now = datetime.now(timezone.utc)
+    report = []
+    try:
+        with connect() as connection:
+            for view, table in _VIEW_TABLES.items():
+                entry = FEATURE_READINESS[view]
+                rows = connection.execute(
+                    f"""
+                    SELECT aoi_key, MAX(feature_date)
+                    FROM feast.{table}
+                    WHERE readiness_status = %s AND event_timestamp <= now()
+                    GROUP BY aoi_key ORDER BY aoi_key
+                    """,
+                    (entry.status,),
+                ).fetchall()
+                aois = []
+                for aoi_key, latest in rows:
+                    age = (now - _observation_end(latest)).total_seconds() / 3600
+                    aois.append({
+                        "aoi_key": aoi_key,
+                        "latest_feature_date": latest,
+                        "age_hours": round(age, 1),
+                        "status": _freshness_status(age, entry.max_age_hours),
+                    })
+                report.append({
+                    "view": view,
+                    "readiness": entry.status,
+                    "sla_hours": entry.max_age_hours,
+                    "availability_lag_hours": entry.availability_lag_hours,
+                    "status": (
+                        "no_data" if not aois
+                        else "within_sla" if all(a["status"] == "within_sla" for a in aois)
+                        else "stale"
+                    ),
+                    "aois": aois,
+                })
+    except psycopg.Error as error:
+        raise HTTPException(status_code=503, detail="Freshness source is unavailable.") from error
+    return {"evaluated_at": now.isoformat(), "views": report}
+
+
+@app.get("/quality/climate")
+def climate_quality() -> dict[str, Any]:
+    """Latest coverage-aware quality assessment and drift report per climate view."""
+    try:
+        with connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT DISTINCT ON (view_name)
+                    view_name, generated_at, sync_status, rows_written,
+                    feature_version, assessment, drift
+                FROM feast.feature_quality_report
+                ORDER BY view_name, generated_at DESC
+                """
+            ).fetchall()
+    except psycopg.Error as error:
+        raise HTTPException(status_code=503, detail="Quality reports are unavailable.") from error
+    return {
+        "reports": [
+            {
+                "view": view, "generated_at": generated_at.isoformat(),
+                "sync_status": sync_status, "rows_written": rows_written,
+                "feature_version": version, "assessment": assessment, "drift": drift,
+            }
+            for view, generated_at, sync_status, rows_written, version, assessment, drift
+            in rows
+        ]
+    }
+
+
+@app.get("/catalog/climate")
+def climate_catalog() -> dict[str, Any]:
+    from feature_store.governance import load_climate_catalog
+
+    return load_climate_catalog()
+
+
+@app.post("/training/historical")
+def historical_features(request: HistoricalFeatureRequest) -> dict[str, Any]:
+    """Point-in-time join for small training/backtest frames (<= 5000 entity rows).
+
+    Each entity row needs ``aoi_key`` (or the view's join key) and an ISO-8601
+    ``event_timestamp``. Larger datasets use ``python -m feature_store.training.climate``.
+    """
+    import pandas as pd
+
+    from feature_store.governance import CLIMATE_FEATURE_VERSION
+    from feature_store.training.climate import ReadinessViolation, check_training_readiness
+
+    _view_names(request.feature_refs)
+    try:
+        readiness_disclosure = check_training_readiness(request.feature_refs)
+    except ReadinessViolation as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    entity_frame = pd.DataFrame(request.entity_rows)
+    if "event_timestamp" not in entity_frame.columns:
+        raise HTTPException(status_code=422, detail="entity_rows need event_timestamp.")
+    try:
+        entity_frame["event_timestamp"] = pd.to_datetime(
+            entity_frame["event_timestamp"], utc=True
+        )
+    except (TypeError, ValueError) as error:
+        raise HTTPException(status_code=422, detail="Invalid event_timestamp.") from error
+    try:
+        frame = _store().get_historical_features(
+            entity_df=entity_frame,
+            features=request.feature_refs,
+            full_feature_names=True,
+        ).to_df()
+    except (psycopg.Error, SQLAlchemyError) as error:
+        raise HTTPException(status_code=503, detail="Offline store is unavailable.") from error
+    frame = frame.sort_values(["event_timestamp", *[c for c in ("aoi_key",) if c in frame]])
+    frame["event_timestamp"] = frame["event_timestamp"].map(lambda v: v.isoformat())
+    records = frame.astype(object).where(frame.notna(), None).to_dict(orient="records")
+    return {
+        "rows": records,
+        "row_count": len(records),
+        "feature_version": CLIMATE_FEATURE_VERSION,
+        "readiness_as_of": READINESS_AS_OF,
+        "readiness": readiness_disclosure,
+        "point_in_time_rule": "feature event_timestamp = day end + availability lag <= entity time",
+    }
 
 
 @app.post("/internal/materialize")

@@ -1,0 +1,144 @@
+# Phase 13b feature governance catalog (climate, dust, air quality, EO context).
+# Contract: every field of every view below exists in the Feast view schema and
+# vice versa (feature_store/tests/test_climate_features.py enforces it).
+version: "2"
+owner: ml-platform@space-data-platform (feature store); domain stewards per view
+classification: public-open-data   # no PII, no export-controlled content
+point_in_time_rule: >-
+  event_timestamp = (feature_date + 1 day) 00:00 UTC + availability_lag_hours
+  (feature_store/readiness.yaml). A daily aggregate is never visible to a
+  point-in-time join before its day closed and its upstream product published.
+common_fields:
+  feature_date: {unit: "date (UTC)", description: "Observation day the row aggregates."}
+  region: {unit: code, description: "Analysis region (UAE-GULF, INDIA); never mixed in one aggregate."}
+  source_published_at: {unit: "ISO-8601 UTC", description: "Modification time of the serving product file the row was synced from."}
+  data_nature: {unit: code, description: "Provenance class; phase_11b_serving_product for synced rows."}
+  readiness_status: {unit: code, description: "Readiness gate status at sync time (restricted / blocked)."}
+  days_since_previous_observation: {unit: days, description: "Gap to the AOI's previous row; null on its first row."}
+changelog:
+  - version: "1"
+    date: "2026-11-14"
+    change: "Phase 13 climate views (blocked); event_timestamp at observation-day start."
+  - version: "2"
+    date: "2026-11-20"
+    change: >-
+      Phase 13b: event_timestamp moved to day end + publication lag (PIT leakage
+      fix); TROPOMI columns split into trace_gas_column_aoi_daily; AQI scoped by
+      aqi_standard; aerosol typing and wind u/v added; wildfire EO context made a
+      dense daily calendar with persistent heat sources separated; coverage-aware
+      quality contract; 12-month history.
+views:
+  air_quality_aoi_daily:
+    steward: air-quality domain
+    licence: "OpenAQ aggregation, CC BY 4.0 (underlying CPCB / UAE government monitors)"
+    lineage: [OpenAQ v3 sensors API, bronze/OPENAQ, silver_air_quality (QA-valid only), gold fact_air_quality_daily, serving.serving_air_quality_daily, feast.source_air_quality_daily]
+    row_rule: "Only AOI-days with a surface PM observation (pm_coverage != none)."
+    features:
+      pm25_mean: {unit: "µg/m³", description: "Mean of QA-valid PM2.5 readings across AOI stations."}
+      pm25_max: {unit: "µg/m³", description: "Maximum QA-valid PM2.5 reading."}
+      pm10_mean: {unit: "µg/m³", description: "Mean of QA-valid PM10 readings."}
+      pm10_max: {unit: "µg/m³", description: "Maximum QA-valid PM10 reading."}
+      station_count: {unit: count, description: "Stations contributing PM readings."}
+      pm_coverage: {unit: code, description: "pm25_only / pm10_only / pm25_and_pm10."}
+      aqi_standard: {unit: code, description: "US_EPA_PRE2024 (UAE-GULF) or IN_CPCB_NAQI_2014 (INDIA); bands are not comparable across standards."}
+      aqi_pm25: {unit: "AQI", description: "PM2.5 sub-index on the AOI's standard."}
+      aqi_pm10: {unit: "AQI", description: "PM10 sub-index on the AOI's standard."}
+      aqi_band: {unit: category, description: "Band label of the governing sub-index on aqi_standard."}
+      exceedance_flag: {unit: bool, description: "Daily limit exceeded on the AOI's standard."}
+      pm25_7d_mean: {unit: "µg/m³", derivation: "Mean of pm25_mean over the 7 calendar days ending on feature_date (observed days only)."}
+      pm25_30d_mean: {unit: "µg/m³", derivation: "Same, 30 calendar days."}
+      pm25_change_per_day: {unit: "µg/m³/day", derivation: "(pm25_mean - previous non-null pm25_mean) / days elapsed."}
+      pm10_7d_mean: {unit: "µg/m³", derivation: "7-day calendar mean of pm10_mean."}
+      pm10_30d_mean: {unit: "µg/m³", derivation: "30-day calendar mean of pm10_mean."}
+      pm10_change_per_day: {unit: "µg/m³/day", derivation: "Velocity of pm10_mean."}
+  trace_gas_column_aoi_daily:
+    steward: air-quality domain
+    licence: "Copernicus Sentinel-5P data (free, full and open), via Google Earth Engine"
+    lineage: [GEE COPERNICUS/S5P/OFFL, bronze/TROPOMI, silver_atmos_column, gold fact_air_quality_daily, serving.serving_air_quality_daily, feast.source_trace_gas_daily]
+    row_rule: "Only AOI-days with at least one column observation."
+    features:
+      no2_column_mean: {unit: "mol/m²", description: "Tropospheric NO2 column, AOI mean."}
+      so2_column_mean: {unit: "mol/m²", description: "Total SO2 column, AOI mean."}
+      co_column_mean: {unit: "mol/m²", description: "Total CO column, AOI mean."}
+      o3_column_mean: {unit: "mol/m²", description: "Total O3 column, AOI mean (not surface ozone)."}
+      no2_column_7d_mean: {unit: "mol/m²", derivation: "7-day calendar mean of no2_column_mean."}
+      no2_column_change_per_day: {unit: "mol/m²/day", derivation: "Velocity of no2_column_mean."}
+  dust_aoi_daily:
+    steward: atmospheric-hazards domain
+    licence: "NASA MODIS MCD19A2 MAIAC (open), NASA POWER (open), Sentinel-5P AER_AI (open)"
+    lineage: [GEE MODIS/061/MCD19A2_GRANULES + NASA POWER daily point API + S5P AER_AI, bronze/MODIS_AOD + bronze/POWER + bronze/TROPOMI, silver_aerosol + silver_atmos_column + silver_wind, gold fact_dust_event_daily, serving.serving_dust_event_daily, feast.source_dust_daily]
+    features:
+      aod_mean: {unit: unitless, description: "MAIAC 550 nm AOD, QA-best pixels, AOI mean."}
+      aod_max: {unit: unitless, description: "AOI maximum AOD."}
+      uv_aerosol_index_mean: {unit: unitless, description: "TROPOMI UV absorbing aerosol index (only where TROPOMI is planned)."}
+      smoke_fraction: {unit: fraction, description: "Share of QA-best pixels with MAIAC smoke aerosol model."}
+      dust_fraction: {unit: fraction, description: "Share of QA-best pixels with MAIAC dust aerosol model."}
+      aerosol_type: {unit: category, description: "dust / smoke / mixed / background / unknown (dominant MAIAC model)."}
+      wind_speed_mean: {unit: "m/s", description: "NASA POWER WS2M at the AOI centroid (point context, not an areal mean)."}
+      wind_dir_dominant: {unit: "degrees from north (FROM)", description: "NASA POWER WD2M."}
+      wind_u_ms: {unit: "m/s", derivation: "-wind_speed_mean * sin(wind_dir_dominant); eastward component."}
+      wind_v_ms: {unit: "m/s", derivation: "-wind_speed_mean * cos(wind_dir_dominant); northward component."}
+      corridor_aod_max: {unit: unitless, description: "Max AOD over the upwind source-corridor AOIs (±45° of wind direction)."}
+      valid_fraction: {unit: fraction, description: "QA-valid pixel share of the AOI."}
+      dust_severity_band: {unit: "0-4", description: "Aerosol-load band."}
+      dust_flag: {unit: bool, description: "Dust event: AOD and dust_fraction >= 0.5 (UV-AI rule only without model info)."}
+      transport_flag: {unit: bool, description: "Upwind corridor AOD elevated while wind blows from it."}
+      aod_7d_mean: {unit: unitless, derivation: "7-day calendar mean of aod_mean."}
+      aod_30d_mean: {unit: unitless, derivation: "30-day calendar mean of aod_mean."}
+      aod_change_per_day: {unit: "1/day", derivation: "Velocity of aod_mean."}
+      wind_speed_7d_mean: {unit: "m/s", derivation: "7-day calendar mean of wind_speed_mean."}
+      wind_speed_change_per_day: {unit: "m/s/day", derivation: "Velocity of wind_speed_mean."}
+      dust_flag_7d_sum: {unit: days, derivation: "Dust-flag days in the 7 calendar days ending on feature_date."}
+  climate_indicator_aoi_daily:
+    steward: climate domain
+    licence: "NASA MODIS (open), Copernicus Sentinel-2 (open), Hansen GFC (CC BY 4.0)"
+    lineage: [GEE MODIS/Sentinel-2/Hansen, bronze, silver_index, gold fact_climate_indicator_daily, serving.serving_climate_indicator_daily, feast.source_climate_indicator_daily]
+    features:
+      lst_c: {unit: "°C", description: "Land surface temperature (not yet ingested; view blocked)."}
+      lst_anomaly_c: {unit: "°C", description: "LST minus climatology."}
+      sst_c: {unit: "°C", description: "Sea surface temperature."}
+      sst_anomaly_c: {unit: "°C", description: "SST minus climatology."}
+      ndvi_mean: {unit: unitless, description: "NDVI AOI mean."}
+      evi_mean: {unit: unitless, description: "EVI AOI mean."}
+      ndwi_mean: {unit: unitless, description: "Water-masked NDWI AOI mean."}
+      tree_cover_loss_ha: {unit: ha, description: "Annual tree-cover loss."}
+      desertification_proxy: {unit: "0-1", description: "Requires both NDVI decline and LST warming drivers."}
+      lst_anomaly_band: {unit: "-1..3", description: "LST anomaly band."}
+      warming_flag: {unit: bool, description: "LST anomaly above warming threshold."}
+      desertification_flag: {unit: bool, description: "Desertification proxy above threshold."}
+      lst_anomaly_7d_mean: {unit: "°C", derivation: "7-day calendar mean of lst_anomaly_c."}
+      lst_anomaly_change_per_day: {unit: "°C/day", derivation: "Velocity of lst_anomaly_c."}
+      ndvi_30d_mean: {unit: unitless, derivation: "30-day calendar mean of ndvi_mean."}
+      ndvi_change_per_day: {unit: "1/day", derivation: "Velocity of ndvi_mean."}
+  vegetation_health_aoi_daily:
+    steward: agriculture / land domain
+    licence: "Copernicus Sentinel-2 (free, full and open), via Google Earth Engine"
+    lineage: [GEE COPERNICUS/S2_SR_HARMONIZED, bronze/SENTINELHUB_STATS, silver_index, gold fact_vegetation_health_daily, serving.serving_vegetation_health_daily, feast.source_vegetation_health_daily]
+    row_rule: "Only AOI-days with a cloud-masked NDVI observation."
+    features:
+      ndvi_mean: {unit: unitless, description: "Cloud-masked NDVI AOI mean."}
+      ndvi_max: {unit: unitless, description: "AOI maximum NDVI."}
+      evi_mean: {unit: unitless, description: "EVI (not provided by the current index source)."}
+      ndvi_trend_30d: {unit: "1/30 days", description: "Serving-layer 30-day NDVI trend."}
+      valid_pixel_fraction: {unit: fraction, description: "Cloud-free valid pixel share."}
+      ndvi_health_band: {unit: "0-4", description: "Vegetation health band."}
+      crop_stress_flag: {unit: bool, description: "Crop stress; meaningful only where crop_stress_applicable."}
+      crop_stress_applicable: {unit: bool, description: "AOI is cropland (dim_aoi.cropland)."}
+      ndvi_30d_mean: {unit: unitless, derivation: "30-day calendar mean of ndvi_mean."}
+      ndvi_change_per_day: {unit: "1/day", derivation: "Velocity of ndvi_mean."}
+  wildfire_aoi_daily:
+    steward: wildfire / EO domain
+    licence: "NASA FIRMS VIIRS NOAA-20 NRT + Standard Processing archive (open)"
+    lineage: [NASA FIRMS area API (VIIRS_NOAA20_NRT / VIIRS_NOAA20_SP), bronze/FIRMS, silver_fire, gold kpi_wildfire_aoi_daily (+ heat_source_class), serving.serving_wildfire_daily, feast.source_wildfire_aoi_daily]
+    row_rule: "Reporting (rollup_eligible) AOIs only, publication not blocked; dense daily calendar per AOI over its region's observed span, zero rows on days without detections."
+    features:
+      detections: {unit: count, description: "Vegetation-fire detections (persistent heat sources excluded)."}
+      persistent_detections: {unit: count, description: "Detections in 0.01° cells active >= 5 days within ±15 days (flares, kilns, landfills)."}
+      mean_frp: {unit: MW, description: "Mean fire radiative power of vegetation detections; null on zero days."}
+      max_frp: {unit: MW, description: "Max FRP; null on zero days."}
+      ems_corroborated: {unit: bool, description: "Copernicus EMS activation corroborates the AOI-day."}
+      area_km2: {unit: "km²", description: "Reporting AOI area (normalise counts to density)."}
+      detections_7d_sum: {unit: count, derivation: "Zero-filled sum of detections over 7 calendar days ending on feature_date."}
+      detections_30d_sum: {unit: count, derivation: "Same, 30 calendar days."}
+      detections_change_per_day: {unit: "count/day", derivation: "Day-over-day change in detections."}
+      max_frp_7d_mean: {unit: MW, derivation: "Mean daily max FRP over fire days in the 7-day window."}

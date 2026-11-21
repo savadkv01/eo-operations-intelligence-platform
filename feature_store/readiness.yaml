@@ -1,4 +1,4 @@
-as_of: "2026-11-14"
+as_of: "2026-11-21"
 source_plan: ../docs/source-data-analysis/15-data-analysis-readiness-implementation-plan.md
 features:
   - view: satellite_health_daily
@@ -37,12 +37,13 @@ features:
     use: not_available
     max_age_hours: 48
   - view: wildfire_aoi_daily
-    status: blocked
-    source: Gold kpi_wildfire_aoi_daily
-    blocker: "Only 45 of 98 fire detections appear in AOI daily results; WP1 must reconcile matched and unmatched records."
-    work_package: WP1
-    use: not_available
-    max_age_hours: 48
+    status: restricted
+    source: Phase 11 serving_wildfire_daily (reporting AOIs, dense daily calendar)
+    blocker: "The 12-month refresh synchronized 5,505 rows across 15 AOIs and met the 24-hour observation-age and completeness checks; keep exploratory-only until alert behavior and domain-owner approval are validated."
+    work_package: "WP1; Phase 13b gate review"
+    use: exploratory_training_and_research
+    max_age_hours: 24
+    availability_lag_hours: 3
   - view: spectral_index_daily
     status: blocked
     source: Silver silver_index / Gold flood and vegetation products
@@ -53,7 +54,7 @@ features:
   - view: scene_catalog_metadata
     status: restricted
     source: Gold fact_scene_catalog
-    blocker: "Catalog-only metadata (40 scenes) supports scene discovery, not pixel, flood, vegetation, or scientific claims."
+    blocker: "Catalog-only metadata (109 scenes) supports scene discovery, not pixel, flood, vegetation, or scientific claims."
     work_package: "WP0; WP2"
     use: catalog_discovery_only
     max_age_hours: 744
@@ -65,31 +66,43 @@ features:
     use: not_available
     max_age_hours: 168
   - view: air_quality_aoi_daily
-    status: blocked
-    source: Phase 11b serving_air_quality_daily
-    blocker: "2026-11-14 refresh: PM2.5/PM10 null rates are 65.2%/77.4% across 181 AOI-days (only 25 have both); latest date is 2026-11-13 and exceeds the 24-hour limit. Native/canonical O3 units also require reconciliation."
-    work_package: WP3
-    use: not_available
+    status: restricted
+    source: Phase 11b serving_air_quality_daily (surface PM rows)
+    blocker: "The 1,352-row refresh passed required completeness checks and all four AOIs met 24-hour freshness; prior-window PSI warnings remain, so retain scoped use pending domain review and station-coverage validation."
+    work_package: "WP3; Phase 13b gate review"
+    use: training_and_online_scoped
     max_age_hours: 24
     publication_sla_minutes: 60
+    availability_lag_hours: 2
+  - view: trace_gas_column_aoi_daily
+    status: restricted
+    source: Phase 11b serving_air_quality_daily (TROPOMI column rows)
+    blocker: "The 1,462-row product passed configured quality checks and met its 168-hour freshness target; prior-window drift warnings remain, and satellite column density is not surface concentration. Training-only pending domain validation."
+    work_package: "WP3; Phase 13b gate review"
+    use: training_only
+    max_age_hours: 168
+    availability_lag_hours: 120
   - view: dust_aoi_daily
-    status: blocked
+    status: restricted
     source: Phase 11b serving_dust_event_daily
-    blocker: "2026-11-15 refresh: wind speed/direction null 0% across 282 AOI-days (WP4 completeness met). Freshness objective set to 96 hours by domain decision on 2026-11-15 because MODIS MAIAC AOD on Google Earth Engine publishes ~3 days late (24 hours is unattainable); latest date 2026-11-12. Remains blocked until the Phase 13b gate review."
-    work_package: WP4
-    use: not_available
+    blocker: "The 3,536-row product passed configured completeness checks, but four Indian AOIs were 136.9 hours old against the 96-hour target; retain scoped use until freshness and drift warnings are resolved."
+    work_package: "WP4; Phase 13b gate review"
+    use: training_and_online_scoped
     max_age_hours: 96
+    availability_lag_hours: 72
   - view: climate_indicator_aoi_daily
     status: blocked
     source: Phase 11b serving_climate_indicator_daily
-    blocker: "2026-11-14 refresh: 55 AOI-days are present through 2026-11-08, but LST and SST are entirely null and the product exceeds the 24-hour limit; WP2 validation remains open."
+    blocker: "Sync quality failed because LST and LST anomaly are unavailable for every AOI; SST is also unavailable. Keep blocked until the source product supplies required fields and passes quality checks."
     work_package: WP2
     use: not_available
-    max_age_hours: 24
+    max_age_hours: 72
+    availability_lag_hours: 48
   - view: vegetation_health_aoi_daily
-    status: blocked
+    status: restricted
     source: Phase 11b serving_vegetation_health_daily
-    blocker: "2026-11-14 refresh: 55 AOI-days contain NDVI and valid-pixel coverage through 2026-11-08, but EVI is unavailable and the product exceeds the 24-hour limit; WP2 lineage/approval remains open."
-    work_package: WP2
-    use: not_available
-    max_age_hours: 24
+    blocker: "The 539-row product passed NDVI completeness and freshness checks, but EVI is unavailable across the synced history and NDVI drift warnings remain. Training-only pending coverage validation and owner approval."
+    work_package: "WP2; Phase 13b gate review"
+    use: training_only
+    max_age_hours: 240
+    availability_lag_hours: 48

@@ -10,6 +10,7 @@ from typing import Any
 from feast import FeatureStore
 
 from feature_store.database import connect
+from feature_store.materialize.gold_sync import CLIMATE_VIEW_SPECS
 from feature_store.readiness import FEATURE_READINESS, may_materialize
 
 REPO_PATH = Path(
@@ -22,6 +23,8 @@ if str(REPO_PATH) not in sys.path:
     sys.path.insert(0, str(REPO_PATH))
 
 from feature_views import FEATURE_VIEWS  # noqa: E402
+
+_LATEST_PER_ENTITY_VIEWS = {spec.view for spec in CLIMATE_VIEW_SPECS}
 
 
 @dataclass(frozen=True)
@@ -44,23 +47,51 @@ def _view_table(view_name: str) -> str:
         "scene_catalog_metadata": "source_scene_catalog",
         "vessel_activity_daily": "source_vessel_activity",
         "air_quality_aoi_daily": "source_air_quality_daily",
+        "trace_gas_column_aoi_daily": "source_trace_gas_daily",
         "dust_aoi_daily": "source_dust_daily",
         "climate_indicator_aoi_daily": "source_climate_indicator_daily",
         "vegetation_health_aoi_daily": "source_vegetation_health_daily",
     }[view_name]
 
 
-def _source_window(view_name: str, readiness_status: str) -> tuple[int, datetime, datetime]:
+def _source_window(
+    view_name: str,
+    readiness_status: str,
+    *,
+    latest_per_entity: bool = False,
+) -> tuple[int, datetime, datetime]:
     table = _view_table(view_name)
     with connect() as connection:
-        row = connection.execute(
-            f"""
-            SELECT COUNT(*), MIN(event_timestamp), MAX(event_timestamp)
-            FROM feast.{table}
-            WHERE readiness_status = %s
-            """,
-            (readiness_status,),
-        ).fetchone()
+        if latest_per_entity:
+            row = connection.execute(
+                f"""
+                WITH eligible AS (
+                    SELECT aoi_key, event_timestamp
+                    FROM feast.{table}
+                    WHERE readiness_status = %s
+                      AND event_timestamp <= now()
+                ),
+                latest AS (
+                    SELECT aoi_key, MAX(event_timestamp) AS event_timestamp
+                    FROM eligible
+                    GROUP BY aoi_key
+                )
+                SELECT (SELECT COUNT(*) FROM eligible),
+                       MIN(event_timestamp), MAX(event_timestamp)
+                FROM latest
+                """,
+                (readiness_status,),
+            ).fetchone()
+        else:
+            row = connection.execute(
+                f"""
+                SELECT COUNT(*), MIN(event_timestamp), MAX(event_timestamp)
+                FROM feast.{table}
+                WHERE readiness_status = %s
+                  AND event_timestamp <= now()
+                """,
+                (readiness_status,),
+            ).fetchone()
     count, start, end = row
     if not count or start is None or end is None:
         return 0, datetime.now(timezone.utc), datetime.now(timezone.utc)
@@ -97,7 +128,9 @@ def materialize_eligible(
             continue
 
         rows_available, source_start, source_end = _source_window(
-            view.name, readiness.status
+            view.name,
+            readiness.status,
+            latest_per_entity=view.name in _LATEST_PER_ENTITY_VIEWS,
         )
         if not rows_available:
             results.append(
@@ -110,15 +143,17 @@ def materialize_eligible(
             )
             continue
 
-        if incremental:
+        if incremental and view.name not in _LATEST_PER_ENTITY_VIEWS:
             store.materialize_incremental(
                 end_date=end_date or datetime.now(timezone.utc),
                 feature_views=[view.name],
             )
         else:
+            # Full-replaced sources need current per-entity event rows; the
+            # incremental event cursor can miss late-published updates.
             store.materialize(
                 start_date=start_date or source_start,
-                end_date=end_date or source_end,
+                end_date=end_date or max(source_end, datetime.now(timezone.utc)),
                 feature_views=[view.name],
             )
         results.append(

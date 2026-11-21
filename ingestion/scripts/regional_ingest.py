@@ -14,13 +14,23 @@ FIRMS-only gap backfill (e.g. after a sensor switch), including extra boxes:
 
     python -m ingestion.scripts.regional_ingest --region INDIA --only firms \
         --start 2026-11-03 --end 2026-11-13 --extra-firms-area uae_gulf=30,10,60,40
+
+Resumable deep backfill (12 months, newest-first 30-day chunks; completed chunks
+are recorded in a state file and skipped on re-run, failed sources are retried):
+
+    python -m ingestion.scripts.regional_ingest --region INDIA \
+        --start 2025-11-20 --end 2026-10-13 --chunk-days 30 \
+        --sources firms,aod,tropomi,ndvi,ndwi,power,openaq --openaq-resolution hours
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
+import os
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Callable
 
 from ingestion.batch.ingest_task import run_connector_to_bronze
@@ -32,6 +42,18 @@ from ingestion.config.settings import settings
 OPENAQ_MAX_LOCATIONS = 25
 OPENAQ_LIMIT = 1000
 OPENAQ_MAX_PAGES = 6
+#: Hourly averages: a 30-day window is <= 720 rows, i.e. one request per window.
+OPENAQ_HOURLY_WINDOW_DAYS = 30
+
+#: Backfill-only sources that are not part of the daily regional plan.
+BACKFILL_ONLY_SOURCES = ("power",)
+
+#: Result-key prefix -> plan source name (used to retry only failed sources).
+_RESULT_PREFIX_SOURCE = {
+    "FIRMS": "firms", "OPENAQ": "openaq", "TROPOMI": "tropomi", "MODIS_AOD": "aod",
+    "SENTINELHUB_STATS:NDVI": "ndvi", "SENTINELHUB_STATS:NDWI": "ndwi",
+    "GFW_4WINGS": "gfw", "POWER": "power",
+}
 
 
 def _run(results: dict[str, Any], key: str, fn: Callable[[], dict[str, Any]]) -> None:
@@ -52,20 +74,89 @@ def firms_windows(start: date, end: date, max_days: int = 5) -> list[tuple[str, 
     return windows
 
 
+def firms_source_windows(start: date, end: date, *, nrt_start: date | None,
+                         nrt_source: str, archive_source: str,
+                         max_days: int = 5) -> list[tuple[str, str, int]]:
+    """``(source, date, day_range)`` windows; days before ``nrt_start`` use the archive.
+
+    Windows never straddle the NRT/archive boundary, so each request names the
+    one product that actually holds those days.
+    """
+    if nrt_start is None or start >= nrt_start:
+        return [(nrt_source, d, n) for d, n in firms_windows(start, end, max_days)]
+    if end < nrt_start:
+        return [(archive_source, d, n) for d, n in firms_windows(start, end, max_days)]
+    return ([(archive_source, d, n) for d, n in
+             firms_windows(start, nrt_start - timedelta(days=1), max_days)]
+            + [(nrt_source, d, n) for d, n in firms_windows(nrt_start, end, max_days)])
+
+
+def firms_nrt_start(source: str) -> date | None:
+    """First day held by the FIRMS NRT product (``None`` if unknown)."""
+    from ingestion.api.nasa_firms import FirmsConnector
+
+    try:
+        availability = FirmsConnector().data_availability()
+    except Exception:  # noqa: BLE001 - fall back to NRT-only routing
+        return None
+    window = availability.get(source)
+    return date.fromisoformat(window[0]) if window else None
+
+
+def firms_backfill_aois(region: str) -> tuple[str, ...]:
+    """FIRMS request boxes for a historical backfill of ``region``.
+
+    INDIA's daily plan already requests per AOI. UAE-GULF's daily feed uses the
+    wide MENA box (ingest_nasa_firms); its backfill requests every UAE-GULF AOI
+    box instead, which yields the same AOI attribution at a fraction of the
+    volume (no Mediterranean/Levant detections that attribute to no AOI).
+    """
+    plan = settings.climate.region_sources.get(region, {})
+    if plan.get("firms"):
+        return tuple(plan["firms"])
+    return tuple(sorted(aoi for aoi, owner in settings.climate.aoi_regions.items()
+                        if owner == region))
+
+
+def power_points(region: str) -> dict[str, tuple[float, float]]:
+    """AOI centroids (lat, lon) for NASA POWER wind context in ``region``.
+
+    Dust transport needs wind wherever aerosol or ground PM is measured.
+    """
+    plan = settings.climate.region_sources.get(region, {})
+    aois = sorted(set(plan.get("aod", ())) | set(plan.get("openaq", ())))
+    points = {}
+    for aoi in aois:
+        west, south, east, north = settings.climate.bbox(aoi)
+        points[aoi] = ((south + north) / 2, (west + east) / 2)
+    return points
+
+
 def ingest_region(region: str, start: date, end: date, *,
                   firms_backfill: bool = False,
-                  sources: tuple[str, ...] | None = None) -> dict[str, Any]:
+                  sources: tuple[str, ...] | None = None,
+                  firms_nrt_start_date: date | None = None,
+                  openaq_resolution: str = "measurements",
+                  aois: tuple[str, ...] | None = None) -> dict[str, Any]:
     """Land one region's sources for ``[start, end]`` (UTC dates) in Bronze.
 
     ``firms_backfill=False`` requests the latest ``firms_daily_day_range`` days
-    (daily run); ``True`` walks ``[start, end]`` in 5-day historical windows.
-    ``sources`` restricts the run to a subset of the plan's source names.
+    (daily run); ``True`` walks ``[start, end]`` in 5-day historical windows,
+    routing days before ``firms_nrt_start_date`` to the FIRMS archive product.
+    ``sources`` restricts the run to a subset of the plan's source names (and
+    may add backfill-only sources such as ``power``); ``aois`` restricts every
+    source to those AOIs (to split slow GEE backfills across workers).
     """
     plan = settings.climate.region_sources.get(region)
     if plan is None:
         raise KeyError(f"no source plan for region {region!r}")
+    if firms_backfill and sources is not None and "firms" in sources and "firms" not in plan:
+        plan = {**plan, "firms": firms_backfill_aois(region)}
     if sources is not None:
         plan = {name: aois for name, aois in plan.items() if name in sources}
+    if aois is not None:
+        plan = {name: tuple(a for a in plan_aois if a in aois)
+                for name, plan_aois in plan.items()}
     climate = settings.climate
     results: dict[str, Any] = {}
     date_range = f"{start.isoformat()}T00:00:00Z/{end.isoformat()}T23:59:59Z"
@@ -73,22 +164,30 @@ def ingest_region(region: str, start: date, end: date, *,
     from ingestion.api.nasa_firms import FirmsConnector
     for aoi in plan.get("firms", ()):
         area = climate.firms_area(aoi)
-        windows = (firms_windows(start, end) if firms_backfill
-                   else [(None, climate.firms_daily_day_range)])
-        for window_date, days in windows:
+        windows = (firms_source_windows(start, end, nrt_start=firms_nrt_start_date,
+                                        nrt_source=climate.firms_source,
+                                        archive_source=climate.firms_archive_source)
+                   if firms_backfill
+                   else [(climate.firms_source, None, climate.firms_daily_day_range)])
+        for source, window_date, days in windows:
             suffix = f":{window_date}" if window_date else ""
-            _run(results, f"FIRMS:{aoi}{suffix}", lambda a=area, d=window_date, n=days:
+            _run(results, f"FIRMS:{aoi}{suffix}", lambda a=area, d=window_date, n=days, s=source:
                  run_connector_to_bronze(
-                     FirmsConnector(), source=climate.firms_source, area=a, days=n, date=d,
+                     FirmsConnector(), source=s, area=a, days=n, date=d,
                      max_records=climate.firms_max_records_per_request))
 
     from ingestion.api.openaq import OpenAqConnector
+    hourly = openaq_resolution == "hours"
+    window_days = OPENAQ_HOURLY_WINDOW_DAYS if hourly else 3
+    max_pages = (math.ceil(((end - start).days + 1) / window_days) + 2
+                 if hourly else OPENAQ_MAX_PAGES)
     for aoi in plan.get("openaq", ()):
         _run(results, f"OPENAQ:{aoi}", lambda a=aoi: run_connector_to_bronze(
             OpenAqConnector(), aoi_id=a, pollutants=list(climate.openaq_pm_pollutants),
             date_from=start.isoformat(), date_to=end.isoformat(),
-            limit=OPENAQ_LIMIT, max_pages=OPENAQ_MAX_PAGES,
-            max_locations=OPENAQ_MAX_LOCATIONS))
+            limit=OPENAQ_LIMIT, max_pages=max_pages,
+            max_locations=OPENAQ_MAX_LOCATIONS, window_days=window_days,
+            resolution=openaq_resolution))
 
     from ingestion.api.gee_s5p import GeeS5pConnector
     for aoi in plan.get("tropomi", ()):
@@ -116,7 +215,91 @@ def ingest_region(region: str, start: date, end: date, *,
             _run(results, f"GFW_4WINGS:{aoi}:{dataset}", lambda a=aoi, d=dataset:
                  run_connector_to_bronze(GfwAreaConnector(), aoi_id=a, dataset=d,
                                          date_from=gfw_start.isoformat(), date_to=end.isoformat()))
+
+    if sources is not None and "power" in sources:
+        from ingestion.api.nasa_power import PowerConnector
+        for aoi, (lat, lon) in power_points(region).items():
+            if aois is not None and aoi not in aois:
+                continue
+            _run(results, f"POWER:{aoi}", lambda a=aoi, la=lat, lo=lon: run_connector_to_bronze(
+                PowerConnector(), latitude=la, longitude=lo, aoi_id=a,
+                start=start.strftime("%Y%m%d"), end=end.strftime("%Y%m%d")))
     return results
+
+
+def backfill_chunks(start: date, end: date, chunk_days: int) -> list[tuple[date, date]]:
+    """``[start, end]`` as newest-first ``chunk_days`` chunks (recent history lands first)."""
+    if chunk_days < 1:
+        raise ValueError("chunk_days must be positive")
+    chunks = []
+    cursor = end
+    while cursor >= start:
+        chunk_start = max(start, cursor - timedelta(days=chunk_days - 1))
+        chunks.append((chunk_start, cursor))
+        cursor = chunk_start - timedelta(days=1)
+    return chunks
+
+
+def failed_sources(results: dict[str, Any]) -> list[str]:
+    """Plan source names with at least one errored request in ``results``."""
+    failed = set()
+    for key, value in results.items():
+        if isinstance(value, dict) and "error" in value:
+            prefix = next((p for p in sorted(_RESULT_PREFIX_SOURCE, key=len, reverse=True)
+                           if key.startswith(p + ":") or key == p), None)
+            failed.add(_RESULT_PREFIX_SOURCE.get(prefix, key.split(":", 1)[0].lower()))
+    return sorted(failed)
+
+
+def _write_state(path: Path, state: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(state, indent=2, sort_keys=True), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def run_chunked_backfill(region: str, start: date, end: date, *, chunk_days: int,
+                         sources: tuple[str, ...], state_path: Path,
+                         openaq_resolution: str = "measurements",
+                         aois: tuple[str, ...] | None = None,
+                         ingest: Callable[..., dict[str, Any]] = ingest_region,
+                         ) -> dict[str, Any]:
+    """Resumable backfill: skip completed chunks, retry only the sources that failed.
+
+    Bronze landing is append-only and Silver deduplicates on natural keys, so a
+    re-run of a partially failed chunk is safe.
+    """
+    state: dict[str, Any] = (json.loads(state_path.read_text(encoding="utf-8"))
+                             if state_path.is_file() else {})
+    chunks_state = state.setdefault("chunks", {})
+    state.update({"region": region, "start": start.isoformat(), "end": end.isoformat(),
+                  "chunk_days": chunk_days, "sources": list(sources)})
+    nrt_start = firms_nrt_start(settings.climate.firms_source) if "firms" in sources else None
+    summary = {"completed": 0, "skipped": 0, "partial": 0}
+    for chunk_start, chunk_end in backfill_chunks(start, end, chunk_days):
+        key = f"{chunk_start.isoformat()}/{chunk_end.isoformat()}"
+        previous = chunks_state.get(key)
+        if previous and previous.get("status") == "ok":
+            summary["skipped"] += 1
+            continue
+        todo = tuple(previous["failed_sources"]) if previous else sources
+        results = ingest(region, chunk_start, chunk_end, firms_backfill=True, sources=todo,
+                         firms_nrt_start_date=nrt_start, openaq_resolution=openaq_resolution,
+                         **({"aois": aois} if aois is not None else {}))
+        failed = failed_sources(results)
+        chunks_state[key] = {
+            "status": "partial" if failed else "ok",
+            "failed_sources": failed,
+            "requests": len(results),
+            "errors": {k: v["error"][:300] for k, v in results.items()
+                       if isinstance(v, dict) and "error" in v},
+            "finished_at": datetime.now(timezone.utc).isoformat(),
+        }
+        _write_state(state_path, state)
+        summary["partial" if failed else "completed"] += 1
+        print(json.dumps({"chunk": key, "status": chunks_state[key]["status"],
+                          "failed_sources": failed, "requests": len(results)}), flush=True)
+    return {"state_file": str(state_path), **summary}
 
 
 def backfill_firms(areas: dict[str, str], start: date, end: date) -> dict[str, Any]:
@@ -145,6 +328,13 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
                         "(e.g. aod,ndwi); default: every source in the region plan")
     parser.add_argument("--extra-firms-area", action="append", default=[], metavar="NAME=W,S,E,N",
                         help="additional FIRMS request box (FIRMS-only mode)")
+    parser.add_argument("--chunk-days", type=int, default=0,
+                        help="resumable newest-first chunks of N days (0 = single run)")
+    parser.add_argument("--state-file", help="chunk state JSON (default: "
+                        "$REGIONAL_BACKFILL_STATE_DIR/<region>.json)")
+    parser.add_argument("--openaq-resolution", choices=("measurements", "hours"),
+                        default="measurements")
+    parser.add_argument("--aois", help="comma-separated AOI subset (split slow backfills)")
     args = parser.parse_args(argv)
     end = date.fromisoformat(args.end) if args.end else (
         datetime.now(timezone.utc).date() - timedelta(days=1))
@@ -159,7 +349,21 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         return ingest_region(args.region, start, end, firms_backfill=False,
                              sources=("gfw",)) if plan.get("gfw") else {}
     sources = tuple(s.strip() for s in args.sources.split(",")) if args.sources else None
-    return ingest_region(args.region, start, end, firms_backfill=True, sources=sources)
+    aois = tuple(a.strip() for a in args.aois.split(",")) if args.aois else None
+    if args.chunk_days:
+        plan = settings.climate.region_sources.get(args.region, {})
+        chunk_sources = sources or tuple(plan)
+        state_dir = Path(os.environ.get("REGIONAL_BACKFILL_STATE_DIR",
+                                        "/opt/airflow/logs/backfill"))
+        state_path = (Path(args.state_file) if args.state_file
+                      else state_dir / f"{args.region.lower()}.json")
+        return run_chunked_backfill(args.region, start, end, chunk_days=args.chunk_days,
+                                    sources=chunk_sources, state_path=state_path,
+                                    openaq_resolution=args.openaq_resolution, aois=aois)
+    nrt_start = firms_nrt_start(settings.climate.firms_source)
+    return ingest_region(args.region, start, end, firms_backfill=True, sources=sources,
+                         firms_nrt_start_date=nrt_start,
+                         openaq_resolution=args.openaq_resolution, aois=aois)
 
 
 if __name__ == "__main__":

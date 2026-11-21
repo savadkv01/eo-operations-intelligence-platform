@@ -49,6 +49,10 @@ class OpenAqConnector(ApiConnector):
 
     LOCATIONS_URL = "https://api.openaq.org/v3/locations"
     SENSOR_MEASUREMENTS_URL = "https://api.openaq.org/v3/sensors/{sensor_id}/measurements"
+    #: Hourly averages share the measurement record shape. Deep history uses them
+    #: because one request covers ~41 days instead of ~10 hours of 15-min data.
+    SENSOR_HOURS_URL = "https://api.openaq.org/v3/sensors/{sensor_id}/hours"
+    RESOLUTION_URLS = {"measurements": SENSOR_MEASUREMENTS_URL, "hours": SENSOR_HOURS_URL}
 
     def __init__(self, http=None, api_key: str | None = None) -> None:
         # Retry backoff long enough (4 s doubling, honouring Retry-After) to wait
@@ -70,6 +74,7 @@ class OpenAqConnector(ApiConnector):
                   max_locations: int = 100,
                   location_page_size: int = 100,
                   window_days: int = 3,
+                  resolution: str = "measurements",
                   **_: Any) -> tuple[list[dict[str, Any]], str]:
         """Fetch AOI measurements, newest first.
 
@@ -79,7 +84,14 @@ class OpenAqConnector(ApiConnector):
         out, the oldest days are the ones dropped (D-02: oldest-first paging
         used to drop the most recent, most critical days); the coverage note
         records the oldest complete day captured.
+
+        ``resolution="hours"`` reads OpenAQ hourly averages (historical
+        backfill); each record is stamped with ``openaq_resolution`` so Silver
+        and downstream lineage can tell native readings from hourly means.
         """
+        if resolution not in self.RESOLUTION_URLS:
+            raise ValueError(f"resolution must be one of {sorted(self.RESOLUTION_URLS)}")
+        sensor_url = self.RESOLUTION_URLS[resolution]
         if max_locations < 1:
             raise ValueError("max_locations must be positive")
         if location_page_size < 1:
@@ -146,6 +158,7 @@ class OpenAqConnector(ApiConnector):
                         # Stamp request context so the Silver cleaner can key/tag by AOI.
                         enriched["aoi_id"] = aoi_id
                         enriched["bbox"] = aoi
+                        enriched["openaq_resolution"] = resolution
                         records.append(enriched)
 
                     requests = 0
@@ -160,7 +173,7 @@ class OpenAqConnector(ApiConnector):
                                 capped = True
                                 break
                             data = self.http.get_json(
-                                self.SENSOR_MEASUREMENTS_URL.format(sensor_id=sensor_id),
+                                sensor_url.format(sensor_id=sensor_id),
                                 params={
                                     "datetime_from": f"{win_start.isoformat()}T00:00:00Z",
                                     "datetime_to": f"{win_end.isoformat()}T23:59:59Z",

@@ -10,15 +10,16 @@ Silver guarantees, per the Phase 6 contract (docs/data-modeling/03-silver-layer.
 - ranges enforced; geospatial normalized to WGS84 + grid key
 - deduplicated by natural key, keeping the latest event
 
-The same rule functions are wrapped as Spark UDFs in :func:`run_spark` so the
-cluster job and the offline path share one definition of "clean".
+The Spark entrypoint and offline path reuse the same cleaning rules.
 """
 
 from __future__ import annotations
 
+import json
+import sqlite3
 from dataclasses import dataclass, field
 from math import isfinite
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from transformation.cleaning.cleaning_rules import (
     CleanResult,
@@ -266,6 +267,33 @@ def clean_fire(record: dict[str, Any]) -> CleanResult:
 def silver_fire(records: list[dict[str, Any]]) -> SilverResult:
     return _apply(records, clean_fire, entity="silver_fire",
                   key_fields=["fire_key"])
+
+
+def _clean_fire_batch(records: Iterable[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    rows: list[dict[str, Any]] = []
+    quarantined = 0
+    for record in records:
+        result = clean_fire(record)
+        if result.rejected or result.record is None:
+            quarantined += 1
+            continue
+        rows.append(result.record)
+    return rows, quarantined
+
+
+def _upsert_fire_rows(
+    connection: sqlite3.Connection, rows: Iterable[dict[str, Any]]
+) -> None:
+    connection.executemany(
+        """
+        INSERT INTO fire_rows (fire_key, payload) VALUES (?, ?)
+        ON CONFLICT(fire_key) DO UPDATE SET payload = excluded.payload
+        """,
+        (
+            (row["fire_key"], json.dumps(row, separators=(",", ":")))
+            for row in rows
+        ),
+    )
 
 
 # --- Maritime domain awareness: vessels (Global Fishing Watch) --------------
@@ -770,9 +798,9 @@ def _silver_spark_schema(entity: str):  # pragma: no cover - needs Spark
 def run_spark(entity: str) -> None:  # pragma: no cover - needs Spark/MinIO
     """Read Bronze, apply the matching Silver transform, write Silver Parquet.
 
-    Implemented as a thin wrapper that reuses the pure-Python cleaners as Spark
-    ``mapInPandas`` logic so behaviour is identical to the offline path. Only
-    runs when Spark + the object store are available.
+    The fire path streams bounded batches because annual FIRMS history can
+    exceed the Spark driver's memory. Only runs when Spark + the object store
+    are available.
     """
     from pyspark.sql import functions as F  # noqa: F401
     from pyspark.sql.utils import AnalysisException
@@ -803,6 +831,89 @@ def run_spark(entity: str) -> None:  # pragma: no cover - needs Spark/MinIO
     silver_path = settings.lake.path("silver", f"silver_{entity}")
 
     from transformation.common.io import unwrap_bronze
+
+    if entity == "fire":
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from uuid import uuid4
+
+        spark.conf.set("spark.sql.files.maxPartitionBytes", str(16 * 1024 * 1024))
+        schema = _silver_spark_schema(entity)
+        staging_path = f"{silver_path}__staging-{uuid4().hex}"
+        batch: list[dict[str, Any]] = []
+        bronze_rows = 0
+        valid_rows = 0
+        silver_rows = 0
+        quarantined = 0
+        deduplicated = 0
+        write_mode = "overwrite"
+
+        with TemporaryDirectory(prefix="silver-fire-") as temp_dir:
+            connection = sqlite3.connect(Path(temp_dir) / "fire-dedup.sqlite")
+            connection.execute(
+                "CREATE TABLE fire_rows (fire_key TEXT PRIMARY KEY, payload TEXT NOT NULL)"
+            )
+
+            def flush_fire_batch() -> None:
+                nonlocal batch, valid_rows, quarantined
+                rows, rejected_count = _clean_fire_batch(batch)
+                quarantined += rejected_count
+                valid_rows += len(rows)
+                _upsert_fire_rows(connection, rows)
+                connection.commit()
+                batch = []
+
+            try:
+                for dataset in datasets:
+                    try:
+                        bronze = spark.read.json(settings.lake.path("bronze", dataset))
+                    except AnalysisException:
+                        print(f"[run_silver] bronze source not found, skipping: {dataset}")
+                        continue
+                    for row in bronze.toLocalIterator(prefetchPartitions=False):
+                        bronze_rows += 1
+                        batch.append(unwrap_bronze(row.asDict(recursive=True)))
+                        if len(batch) >= 5000:
+                            flush_fire_batch()
+                if batch:
+                    flush_fire_batch()
+
+                silver_rows = connection.execute(
+                    "SELECT COUNT(*) FROM fire_rows"
+                ).fetchone()[0]
+                deduplicated = valid_rows - silver_rows
+                cursor = connection.execute("SELECT payload FROM fire_rows")
+                while True:
+                    payloads = cursor.fetchmany(5000)
+                    if not payloads:
+                        break
+                    rows = [json.loads(payload) for (payload,) in payloads]
+                    frame = spark.createDataFrame(
+                        coerce_rows_to_schema(rows, schema), schema=schema
+                    )
+                    frame.write.mode(write_mode).parquet(staging_path)
+                    write_mode = "append"
+                if write_mode == "overwrite":
+                    spark.createDataFrame([], schema=schema).write.mode("overwrite").parquet(
+                        staging_path
+                    )
+            finally:
+                connection.close()
+
+        spark.read.schema(schema).parquet(staging_path).write.mode("overwrite").parquet(
+            silver_path
+        )
+        staging = spark._jvm.org.apache.hadoop.fs.Path(staging_path)
+        filesystem = staging.getFileSystem(spark._jsc.hadoopConfiguration())
+        if filesystem.exists(staging) and not filesystem.delete(staging, True):
+            raise RuntimeError(f"could not remove fire Silver staging path: {staging_path}")
+        print(
+            "[run_silver] fire reconciliation: "
+            f"bronze_rows={bronze_rows}, silver_rows={silver_rows}, "
+            f"quarantined={quarantined}, deduplicated={deduplicated}"
+        )
+        spark.stop()
+        return
 
     # A Silver entity may union several Bronze sources (e.g. scene reads Sentinel
     # Hub + Landsat + Earthdata). Any absent source is skipped so partial ingests

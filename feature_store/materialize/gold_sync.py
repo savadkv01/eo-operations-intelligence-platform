@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import json
+import math
 import os
-from dataclasses import asdict, dataclass
-from datetime import date, datetime, time, timezone
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +14,12 @@ import pyarrow.fs as pafs
 
 from feature_store.database import connect
 from feature_store.materialize.temporal import add_temporal_features
-from feature_store.quality.climate import validate_climate_feature_rows
+from feature_store.governance import CLIMATE_FEATURE_VERSION as FEATURE_VERSION
+from feature_store.quality.climate import (
+    QualityAssessment,
+    assess_climate_quality,
+    climate_drift_report,
+)
 from feature_store.readiness import FEATURE_READINESS
 
 
@@ -123,110 +131,142 @@ def sync_scene_catalog() -> GoldSyncResult:
     )
 
 
-_CLIMATE_PRODUCTS = {
-    "serving_air_quality_daily": {
-        "view": "air_quality_aoi_daily",
-        "table": "source_air_quality_daily",
-        "rolling": {"pm25_mean": (7, 30), "pm10_mean": (7, 30)},
-        "fields": (
-            "pm25_mean", "pm25_max", "pm10_mean", "pm10_max",
-            "no2_column_mean", "so2_column_mean", "co_column_mean",
-            "o3_column_mean", "ch4_column_mean", "station_count",
-            "aqi_pm25", "aqi_pm10", "aqi_band", "exceedance_flag",
-            "pm25_7d_mean", "pm25_30d_mean", "pm25_change_per_day",
+# --- Phase 13b climate / EO-context views ------------------------------------
+#
+# Each spec maps one certified Phase 11 serving product to one Feast source
+# table. Two views may share a product (surface PM vs TROPOMI columns) when
+# their publication latency differs, because latency sets event_timestamp.
+
+#: Rows older than this many days before the product's latest day are not synced
+#: (12-month training history + 30-day rolling-window warm-up). Keeps isolated
+#: legacy station fragments (e.g. 2022 OpenAQ rows) out of the training window.
+DEFAULT_HISTORY_DAYS = 400
+SERVING_DATA_NATURE = "phase_11b_serving_product"
+
+
+def _has_any(*fields: str) -> Callable[[dict[str, Any]], bool]:
+    return lambda row: any(row.get(name) is not None for name in fields)
+
+
+def _wind_vector(row: dict[str, Any]) -> dict[str, Any]:
+    """Meteorological wind (direction the wind blows FROM) -> u/v components.
+
+    Models cannot use a circular 0-360 degree value directly (359 and 1 are
+    neighbours); u (eastward) and v (northward) are linear and additive.
+    """
+    speed, direction = row.get("wind_speed_mean"), row.get("wind_dir_dominant")
+    if speed is None or direction is None:
+        return {"wind_u_ms": None, "wind_v_ms": None}
+    radians = math.radians(float(direction))
+    return {
+        "wind_u_ms": -float(speed) * math.sin(radians),
+        "wind_v_ms": -float(speed) * math.cos(radians),
+    }
+
+
+def _wildfire_reportable(row: dict[str, Any]) -> bool:
+    return bool(row.get("rollup_eligible")) and row.get("publication_status") != "blocked"
+
+
+@dataclass(frozen=True)
+class ClimateViewSpec:
+    view: str
+    product: str
+    table: str
+    fields: tuple[str, ...]
+    rolling: dict[str, tuple[int, ...]]
+    sums: dict[str, tuple[int, ...]] = field(default_factory=dict)
+    row_filter: Callable[[dict[str, Any]], bool] | None = None
+    derive: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+    #: Zero-fill a daily calendar per AOI (event-count products only).
+    densify_zero_fields: tuple[str, ...] = ()
+
+
+CLIMATE_VIEW_SPECS: tuple[ClimateViewSpec, ...] = (
+    ClimateViewSpec(
+        view="air_quality_aoi_daily",
+        product="serving_air_quality_daily",
+        table="source_air_quality_daily",
+        fields=(
+            "pm25_mean", "pm25_max", "pm10_mean", "pm10_max", "station_count",
+            "pm_coverage", "aqi_standard", "aqi_pm25", "aqi_pm10", "aqi_band",
+            "exceedance_flag", "pm25_7d_mean", "pm25_30d_mean", "pm25_change_per_day",
             "pm10_7d_mean", "pm10_30d_mean", "pm10_change_per_day",
         ),
-        "mapping": {
-            "pm25_mean": "pm25_mean", "pm25_max": "pm25_max",
-            "pm10_mean": "pm10_mean", "pm10_max": "pm10_max",
-            "no2_column_mean": "no2_column_mean",
-            "so2_column_mean": "so2_column_mean",
-            "co_column_mean": "co_column_mean",
-            "o3_column_mean": "o3_column_mean",
-            "ch4_column_mean": "ch4_column_mean",
-            "station_count": "station_count", "aqi_pm25": "aqi_pm25",
-            "aqi_pm10": "aqi_pm10", "aqi_band": "aqi_band",
-            "exceedance_flag": "exceedance_flag",
-            "pm25_7d_mean": "pm25_7d_mean",
-            "pm25_30d_mean": "pm25_30d_mean",
-            "pm25_change_per_day": "pm25_change_per_day",
-            "pm10_7d_mean": "pm10_7d_mean",
-            "pm10_30d_mean": "pm10_30d_mean",
-            "pm10_change_per_day": "pm10_change_per_day",
-        },
-    },
-    "serving_dust_event_daily": {
-        "view": "dust_aoi_daily",
-        "table": "source_dust_daily",
-        "rolling": {"aod_mean": (7,), "wind_speed_mean": (7,)},
-        "fields": (
-            "aod_mean", "aod_max", "uv_aerosol_index_mean",
-            "wind_speed_mean", "wind_dir_dominant", "corridor_aod_max",
-            "valid_fraction", "dust_severity_band", "dust_flag", "transport_flag",
-            "aod_7d_mean", "aod_change_per_day", "wind_speed_change_per_day",
+        rolling={"pm25_mean": (7, 30), "pm10_mean": (7, 30)},
+        row_filter=_has_any("pm25_mean", "pm10_mean"),
+    ),
+    ClimateViewSpec(
+        view="trace_gas_column_aoi_daily",
+        product="serving_air_quality_daily",
+        table="source_trace_gas_daily",
+        fields=(
+            "no2_column_mean", "so2_column_mean", "co_column_mean", "o3_column_mean",
+            "no2_column_7d_mean", "no2_column_change_per_day",
         ),
-        "mapping": {
-            "aod_mean": "aod_mean", "aod_max": "aod_max",
-            "uv_aerosol_index_mean": "uv_aerosol_index_mean",
-            "wind_speed_mean": "wind_speed_mean",
-            "wind_dir_dominant": "wind_dir_dominant",
-            "corridor_aod_max": "corridor_aod_max",
-            "valid_fraction": "valid_fraction",
-            "dust_severity_band": "dust_severity_band",
-            "dust_flag": "dust_flag", "transport_flag": "transport_flag",
-            "aod_7d_mean": "aod_7d_mean",
-            "aod_change_per_day": "aod_change_per_day",
-            "wind_speed_change_per_day": "wind_speed_change_per_day",
-        },
-    },
-    "serving_climate_indicator_daily": {
-        "view": "climate_indicator_aoi_daily",
-        "table": "source_climate_indicator_daily",
-        "rolling": {"lst_anomaly_c": (7,), "ndvi_mean": (30,)},
-        "fields": (
-            "lst_c", "lst_anomaly_c", "sst_c", "sst_anomaly_c",
-            "ndvi_mean", "evi_mean", "ndwi_mean", "tree_cover_loss_ha",
-            "desertification_proxy", "lst_anomaly_band", "warming_flag",
-            "desertification_flag", "lst_anomaly_7d_mean",
-            "lst_anomaly_change_per_day", "ndvi_30d_mean",
+        rolling={"no2_column_mean": (7,)},
+        row_filter=_has_any("no2_column_mean", "so2_column_mean", "co_column_mean",
+                            "o3_column_mean"),
+    ),
+    ClimateViewSpec(
+        view="dust_aoi_daily",
+        product="serving_dust_event_daily",
+        table="source_dust_daily",
+        fields=(
+            "aod_mean", "aod_max", "uv_aerosol_index_mean", "smoke_fraction",
+            "dust_fraction", "aerosol_type", "wind_speed_mean", "wind_dir_dominant",
+            "wind_u_ms", "wind_v_ms", "corridor_aod_max", "valid_fraction",
+            "dust_severity_band", "dust_flag", "transport_flag", "aod_7d_mean",
+            "aod_30d_mean", "aod_change_per_day", "wind_speed_7d_mean",
+            "wind_speed_change_per_day", "dust_flag_7d_sum",
+        ),
+        rolling={"aod_mean": (7, 30), "wind_speed_mean": (7,)},
+        sums={"dust_flag": (7,)},
+        derive=_wind_vector,
+    ),
+    ClimateViewSpec(
+        view="climate_indicator_aoi_daily",
+        product="serving_climate_indicator_daily",
+        table="source_climate_indicator_daily",
+        fields=(
+            "lst_c", "lst_anomaly_c", "sst_c", "sst_anomaly_c", "ndvi_mean", "evi_mean",
+            "ndwi_mean", "tree_cover_loss_ha", "desertification_proxy",
+            "lst_anomaly_band", "warming_flag", "desertification_flag",
+            "lst_anomaly_7d_mean", "lst_anomaly_change_per_day", "ndvi_30d_mean",
             "ndvi_change_per_day",
         ),
-        "mapping": {
-            "lst_c": "lst_c", "lst_anomaly_c": "lst_anomaly_c",
-            "sst_c": "sst_c", "sst_anomaly_c": "sst_anomaly_c",
-            "ndvi_mean": "ndvi_mean", "evi_mean": "evi_mean",
-            "ndwi_mean": "ndwi_mean",
-            "tree_cover_loss_ha": "tree_cover_loss_ha",
-            "desertification_proxy": "desertification_proxy",
-            "lst_anomaly_band": "lst_anomaly_band",
-            "warming_flag": "warming_flag",
-            "desertification_flag": "desertification_flag",
-            "lst_anomaly_7d_mean": "lst_anomaly_7d_mean",
-            "lst_anomaly_change_per_day": "lst_anomaly_change_per_day",
-            "ndvi_30d_mean": "ndvi_30d_mean",
-            "ndvi_change_per_day": "ndvi_change_per_day",
-        },
-    },
-    "serving_vegetation_health_daily": {
-        "view": "vegetation_health_aoi_daily",
-        "table": "source_vegetation_health_daily",
-        "rolling": {"ndvi_mean": (30,)},
-        "fields": (
+        rolling={"lst_anomaly_c": (7,), "ndvi_mean": (30,)},
+    ),
+    ClimateViewSpec(
+        view="vegetation_health_aoi_daily",
+        product="serving_vegetation_health_daily",
+        table="source_vegetation_health_daily",
+        fields=(
             "ndvi_mean", "ndvi_max", "evi_mean", "ndvi_trend_30d",
             "valid_pixel_fraction", "ndvi_health_band", "crop_stress_flag",
-            "ndvi_30d_mean", "ndvi_change_per_day",
+            "crop_stress_applicable", "ndvi_30d_mean", "ndvi_change_per_day",
         ),
-        "mapping": {
-            "ndvi_mean": "ndvi_mean", "ndvi_max": "ndvi_max",
-            "evi_mean": "evi_mean", "ndvi_trend_30d": "ndvi_trend_30d",
-            "valid_pixel_fraction": "valid_pixel_fraction",
-            "ndvi_health_band": "ndvi_health_band",
-            "crop_stress_flag": "crop_stress_flag",
-            "ndvi_30d_mean": "ndvi_30d_mean",
-            "ndvi_change_per_day": "ndvi_change_per_day",
-        },
-    },
-}
+        rolling={"ndvi_mean": (30,)},
+        row_filter=_has_any("ndvi_mean"),
+    ),
+    ClimateViewSpec(
+        view="wildfire_aoi_daily",
+        product="serving_wildfire_daily",
+        table="source_wildfire_aoi_daily",
+        fields=(
+            "detections", "persistent_detections", "mean_frp", "max_frp",
+            "ems_corroborated", "area_km2", "detections_7d_sum", "detections_30d_sum",
+            "detections_change_per_day", "max_frp_7d_mean",
+        ),
+        rolling={"detections": (7,), "max_frp": (7,)},
+        sums={"detections": (7, 30)},
+        row_filter=_wildfire_reportable,
+        densify_zero_fields=("detections", "persistent_detections"),
+    ),
+)
+
+#: View -> source contract; multiple views may intentionally share a product.
+_CLIMATE_VIEW_SPECS = {spec.view: spec for spec in CLIMATE_VIEW_SPECS}
 
 
 def _serving_db_path() -> Path:
@@ -236,6 +276,10 @@ def _serving_db_path() -> Path:
             str(Path(__file__).parents[2] / "serving" / "dbt" / "serving.duckdb"),
         )
     )
+
+
+def _history_days() -> int:
+    return int(os.environ.get("FEATURE_STORE_HISTORY_DAYS", str(DEFAULT_HISTORY_DAYS)))
 
 
 def _feature_date(value: Any) -> date:
@@ -249,133 +293,200 @@ def _feature_date(value: Any) -> date:
     return date.fromisoformat(text[:10])
 
 
-def _sync_climate_product(
-    product_name: str,
-    product: dict[str, Any],
+def availability_timestamp(feature_date: date, lag_hours: int) -> datetime:
+    """When a daily aggregate became knowable: day end + publication lag (UTC)."""
+    return datetime.combine(feature_date + timedelta(days=1), time.min, timezone.utc) + timedelta(
+        hours=lag_hours
+    )
+
+
+def _densify(rows: list[dict[str, Any]], zero_fields: tuple[str, ...]) -> list[dict[str, Any]]:
+    """One row per AOI per day across its region's observed calendar.
+
+    A missing AOI-day in an event-count product means "no event detected" -
+    provided the region was observed that day (the region's first..last day).
+    """
+    spans: dict[str, tuple[date, date]] = {}
+    by_aoi: dict[str, dict[date, dict[str, Any]]] = {}
+    region_of: dict[str, str] = {}
+    for row in rows:
+        day = _feature_date(row["date_key"])
+        region = str(row.get("region") or "")
+        low, high = spans.get(region, (day, day))
+        spans[region] = (min(low, day), max(high, day))
+        by_aoi.setdefault(row["aoi_key"], {})[day] = row
+        region_of[row["aoi_key"]] = region
+    dense = []
+    for aoi_key, days in by_aoi.items():
+        template = next(iter(days.values()))
+        low, high = spans[region_of[aoi_key]]
+        cursor = low
+        while cursor <= high:
+            dense.append(days.get(cursor) or {
+                "aoi_key": aoi_key,
+                "region": template.get("region"),
+                "area_km2": template.get("area_km2"),
+                "date_key": cursor.isoformat(),
+                **dict.fromkeys(zero_fields, 0),
+                "ems_corroborated": False,
+            })
+            cursor += timedelta(days=1)
+    return dense
+
+
+def prepare_climate_rows(
+    spec: ClimateViewSpec,
     serving_rows: list[dict[str, Any]],
-    database_path: Path,
-) -> GoldSyncResult:
-    view_name = product["view"]
-    table_name = product["table"]
-    if not serving_rows:
-        return GoldSyncResult(
-            source=product_name,
-            status="no_data",
-            rows_written=0,
-            detail="The Phase 11b serving product has no rows.",
-        )
-    normalized_rows = []
+    *,
+    history_days: int | None = None,
+) -> list[dict[str, Any]]:
+    """Filter, scope, densify, derive and window one product's rows for a view."""
+    readiness = FEATURE_READINESS[spec.view]
     seen: set[tuple[str, date]] = set()
+    rows = []
     for source_row in serving_rows:
         aoi_key = source_row.get("aoi_key")
         raw_date = source_row.get("date_key")
         if aoi_key in (None, "") or raw_date is None:
-            raise ValueError(f"{product_name} contains a null AOI/date key.")
-        feature_date = _feature_date(raw_date)
-        grain = (str(aoi_key), feature_date)
+            raise ValueError(f"{spec.product} contains a null AOI/date key.")
+        day = _feature_date(raw_date)
+        grain = (str(aoi_key), day)
         if grain in seen:
-            raise ValueError(f"{product_name} contains duplicate AOI/date grain {grain!r}.")
+            raise ValueError(f"{spec.product} contains duplicate AOI/date grain {grain!r}.")
         seen.add(grain)
-        normalized_rows.append(
-            {
-                **source_row,
-                "aoi_key": str(aoi_key),
-                "date_key": feature_date.isoformat(),
-                "event_timestamp": datetime.combine(
-                    feature_date, time.min, timezone.utc
-                ),
-            }
+        if spec.row_filter is not None and not spec.row_filter(source_row):
+            continue
+        if readiness.scope_aois and str(aoi_key) not in readiness.scope_aois:
+            continue
+        rows.append({**source_row, "aoi_key": str(aoi_key), "date_key": day.isoformat()})
+    if not rows:
+        return []
+    latest = max(_feature_date(row["date_key"]) for row in rows)
+    floor = latest - timedelta(days=(history_days or _history_days()) - 1)
+    rows = [row for row in rows if _feature_date(row["date_key"]) >= floor]
+    if spec.densify_zero_fields:
+        rows = _densify(rows, spec.densify_zero_fields)
+    if spec.derive is not None:
+        rows = [{**row, **spec.derive(row)} for row in rows]
+    enriched = add_temporal_features(rows, rolling_windows=spec.rolling, rolling_sums=spec.sums)
+    for row in enriched:
+        row["event_timestamp"] = availability_timestamp(
+            _feature_date(row["date_key"]), readiness.availability_lag_hours
+        )
+    return sorted(enriched, key=lambda row: (row["aoi_key"], row["date_key"]))
+
+
+def _record_quality(
+    view: str,
+    sync_status: str,
+    rows_written: int,
+    assessment: QualityAssessment,
+    drift: dict[str, Any],
+) -> None:
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO feast.feature_quality_report (
+                view_name, sync_status, rows_written, feature_version, assessment, drift
+            ) VALUES (%s, %s, %s, %s, %s::jsonb, %s::jsonb)
+            """,
+            (
+                view,
+                sync_status,
+                rows_written,
+                FEATURE_VERSION,
+                json.dumps({"errors": assessment.errors[:50],
+                            "warnings": assessment.warnings[:50],
+                            "metrics": assessment.metrics}, default=str),
+                json.dumps(drift, default=str),
+            ),
         )
 
-    enriched_rows = add_temporal_features(
-        normalized_rows,
-        rolling_windows=product["rolling"],
-    )
-    quality_errors = validate_climate_feature_rows(view_name, enriched_rows)
-    if quality_errors:
+
+def _sync_climate_view(
+    spec: ClimateViewSpec,
+    serving_rows: list[dict[str, Any]],
+    database_path: Path,
+) -> GoldSyncResult:
+    readiness_status = FEATURE_READINESS[spec.view].status
+    rows = prepare_climate_rows(spec, serving_rows)
+    if not rows:
         return GoldSyncResult(
-            source=product_name,
+            source=f"{spec.product}->{spec.view}",
+            status="no_data",
+            rows_written=0,
+            detail="No in-scope rows in the Phase 11 serving product.",
+        )
+    assessment = assess_climate_quality(spec.view, rows)
+    drift = {
+        mode: climate_drift_report(spec.view, rows, baseline=mode)
+        for mode in ("previous_window", "seasonal")
+    }
+    if not assessment.passed:
+        _record_quality(spec.view, "quality_failed", 0, assessment, drift)
+        return GoldSyncResult(
+            source=f"{spec.product}->{spec.view}",
             status="quality_failed",
             rows_written=0,
-            detail="; ".join(quality_errors),
+            detail="; ".join(assessment.errors[:10]),
         )
 
-    readiness_status = FEATURE_READINESS[view_name].status
     source_published_at = datetime.fromtimestamp(
-        database_path.stat().st_mtime,
-        timezone.utc,
+        database_path.stat().st_mtime, timezone.utc
     ).isoformat()
-    source_reference = f"duckdb:///{database_path.as_posix()}#serving.{product_name}"
+    source_reference = f"duckdb:///{database_path.as_posix()}#serving.{spec.product}"
+    sync_timestamp = datetime.now(timezone.utc)
+    history_start = min(_feature_date(row["date_key"]) for row in rows)
     columns = [
-        "aoi_key",
-        "event_timestamp",
-        "created_timestamp",
-        "feature_date",
-        *product["fields"],
-        "days_since_previous_observation",
-        "source_published_at",
-        "data_nature",
-        "readiness_status",
-        "source_reference",
+        "aoi_key", "event_timestamp", "created_timestamp", "feature_date",
+        *spec.fields, "days_since_previous_observation", "region",
+        "source_published_at", "data_nature", "readiness_status", "source_reference",
     ]
+    # The online store keeps the newest created timestamp per entity. A
+    # per-day microsecond tie-breaker makes the full snapshot's latest event win.
     values = [
         (
             row["aoi_key"],
             row["event_timestamp"],
-            row["event_timestamp"],
+            sync_timestamp
+            + timedelta(
+                microseconds=(_feature_date(row["date_key"]) - history_start).days
+            ),
             row["date_key"],
-            *(row.get(product["mapping"].get(field, field)) for field in product["fields"]),
-            row.get("days_since_previous_observation"),
-            source_published_at,
-            "phase_11b_serving_product",
-            readiness_status,
-            source_reference,
+            *(row.get(name) for name in spec.fields),
+            row.get("days_since_previous_observation"), row.get("region"),
+            source_published_at, SERVING_DATA_NATURE, readiness_status, source_reference,
         )
-        for row in enriched_rows
+        for row in rows
     ]
-    if values:
-        placeholders = ", ".join(["%s"] * len(columns))
-        update_columns = [column for column in columns if column not in {"aoi_key", "event_timestamp"}]
-        updates = ", ".join(
-            f"{column} = EXCLUDED.{column}" for column in update_columns
-        )
-        with connect() as connection:
-            with connection.cursor() as cursor:
-                cursor.executemany(
-                    f"""
-                    INSERT INTO feast.{table_name} ({", ".join(columns)})
-                    VALUES ({placeholders})
-                    ON CONFLICT (aoi_key, event_timestamp) DO UPDATE SET {updates}
-                    """,
-                    values,
-                )
-
+    placeholders = ", ".join(["%s"] * len(columns))
+    # Full refresh of the serving-derived rows: the serving product is the system
+    # of record, and a changed availability lag moves event_timestamp (part of
+    # the key), so an upsert would leave the old-timestamp rows behind.
+    with connect() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"DELETE FROM feast.{spec.table} WHERE data_nature = %s",
+                (SERVING_DATA_NATURE,),
+            )
+            cursor.executemany(
+                f"INSERT INTO feast.{spec.table} ({', '.join(columns)}) VALUES ({placeholders})",
+                values,
+            )
+    _record_quality(spec.view, readiness_status, len(values), assessment, drift)
+    warnings = f" Warnings: {'; '.join(assessment.warnings[:5])}" if assessment.warnings else ""
     return GoldSyncResult(
-        source=product_name,
-        status=readiness_status if values else "no_data",
+        source=f"{spec.product}->{spec.view}",
+        status=readiness_status,
         rows_written=len(values),
         detail=(
-            "Synchronized from the Phase 11b serving product; feature readiness remains "
-            f"{readiness_status}."
-            if values
-            else "The Phase 11b serving product has no rows."
+            f"Synchronized from the Phase 11 serving product; readiness {readiness_status}."
+            + warnings
         ),
     )
 
 
-def sync_climate_serving_products() -> list[GoldSyncResult]:
-    database_path = _serving_db_path()
-    if not database_path.is_file():
-        return [
-            GoldSyncResult(
-                source=name,
-                status="blocked",
-                rows_written=0,
-                detail=f"Serving DuckDB product file is unavailable: {database_path}",
-            )
-            for name in _CLIMATE_PRODUCTS
-        ]
-
+def _read_serving_tables(database_path: Path) -> dict[str, list[dict[str, Any]] | None]:
     import duckdb
 
     database = duckdb.connect(str(database_path), read_only=True)
@@ -384,44 +495,48 @@ def sync_climate_serving_products() -> list[GoldSyncResult]:
         available = {
             row[0]
             for row in database.execute(
-                """
-                SELECT table_name
-                FROM information_schema.tables
-                WHERE table_schema = 'serving'
-                """
+                "SELECT table_name FROM information_schema.tables WHERE table_schema = 'serving'"
             ).fetchall()
         }
-        results = []
-        for product_name, product in _CLIMATE_PRODUCTS.items():
-            if product_name not in available:
-                results.append(
-                    GoldSyncResult(
-                        source=product_name,
-                        status="no_data",
-                        rows_written=0,
-                        detail="The Phase 11b serving product table is not present.",
-                    )
-                )
+        tables: dict[str, list[dict[str, Any]] | None] = {}
+        for product in dict.fromkeys(spec.product for spec in CLIMATE_VIEW_SPECS):
+            if product not in available:
+                tables[product] = None
                 continue
-            cursor = database.execute(
-                f'SELECT * FROM "{catalog}".serving."{product_name}"'
-            )
+            cursor = database.execute(f'SELECT * FROM "{catalog}".serving."{product}"')
             names = [column[0] for column in cursor.description]
-            source_rows = [
-                dict(zip(names, values, strict=True))
-                for values in cursor.fetchall()
-            ]
-            results.append(
-                _sync_climate_product(
-                    product_name,
-                    product,
-                    source_rows,
-                    database_path,
-                )
-            )
-        return results
+            tables[product] = [dict(zip(names, values, strict=True)) for values in cursor.fetchall()]
+        return tables
     finally:
         database.close()
+
+
+def sync_climate_serving_products() -> list[GoldSyncResult]:
+    database_path = _serving_db_path()
+    if not database_path.is_file():
+        return [
+            GoldSyncResult(
+                source=f"{spec.product}->{spec.view}",
+                status="blocked",
+                rows_written=0,
+                detail=f"Serving DuckDB product file is unavailable: {database_path}",
+            )
+            for spec in CLIMATE_VIEW_SPECS
+        ]
+    tables = _read_serving_tables(database_path)
+    results = []
+    for spec in CLIMATE_VIEW_SPECS:
+        serving_rows = tables.get(spec.product)
+        if serving_rows is None:
+            results.append(GoldSyncResult(
+                source=f"{spec.product}->{spec.view}",
+                status="no_data",
+                rows_written=0,
+                detail="The Phase 11 serving product table is not present.",
+            ))
+            continue
+        results.append(_sync_climate_view(spec, serving_rows, database_path))
+    return results
 
 
 def sync_enabled_gold_sources() -> list[dict[str, object]]:
