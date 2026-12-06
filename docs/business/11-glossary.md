@@ -4,6 +4,8 @@
 
 This glossary defines the core business and domain terms used across the business-analysis phase. The definitions are written for cross-functional readers including architects, analysts, product owners, and leadership stakeholders.
 
+The glossary includes terms from the original cross-domain analysis; their presence does not indicate that the corresponding use case is in the current repository scope. See the dispositions in [03-use-case-analysis.md](./03-use-case-analysis.md).
+
 ## Terms
 
 | Term | Definition |

@@ -72,13 +72,17 @@ resolution, prevention), consistent with
 - **Resolution:** Filter null geometry; validate geo columns in the product.
 - **Prevention:** Serving test asserts geo completeness; chart handles empty set.
 
-## BI-11 — Sim dashboard mistaken for real data
+## BI-11 — Historical SSA scenario: simulated dashboard mistaken for real data
+
+> **Transferred scenario:** Retained for historical context only. The associated
+> dashboards and data products now belong to the separate SSA project.
+
 - **Symptoms:** Stakeholder cites "satellite availability" as a real KPI.
 - **Root cause:** Sim label not prominent enough.
 - **Resolution:** Enforce ` sim ` title tag + grey ribbon + dashboard note (ADR-09).
 - **Prevention:** Design-standards checklist item; review gate before publish.
 
-## BI-12 — Gold Parquet read failure (sim datasets)
+## BI-12 — Historical SSA scenario: Gold Parquet read failure
 - **Symptoms:** `sat_health` / `weather_impact` error on load.
 - **Root cause:** MinIO creds/endpoint not injected into the Superset DuckDB
   connection, so `httpfs` `read_parquet('s3://gold/...')` fails.

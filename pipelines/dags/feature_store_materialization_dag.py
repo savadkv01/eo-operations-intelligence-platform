@@ -1,4 +1,4 @@
-"""Scheduled, incremental Feast materialization through the feature-store gate."""
+"""On-demand incremental Feast materialization through the feature-store gate."""
 
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ if DAG is not None:
     with DAG(
         dag_id="feature_store_materialization",
         description="Refresh readiness-approved Feast views and hourly air-quality features.",
-        schedule="0 * * * *",
+        schedule=None,
         start_date=datetime(2026, 1, 1),
         catchup=False,
         max_active_runs=1,

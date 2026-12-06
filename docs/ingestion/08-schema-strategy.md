@@ -21,8 +21,6 @@ A full registry (e.g. Confluent) is unnecessary on a 16 GB laptop. Instead, decl
 
 | Schema | Key constraints |
 | --- | --- |
-| `satellite_telemetry` v1 | required: timestamp, satellite_id, sensor_type, payload |
-| `orbit_position` v1 | lat ∈ [-90,90], lon ∈ [-180,180], alt ∈ [0,50000] |
 | `firms_fire` v1 | lat/lon bounds, acq_date required |
 
 ## Bronze Envelope (write-time provenance)

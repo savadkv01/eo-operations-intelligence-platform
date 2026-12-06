@@ -2,9 +2,9 @@
 
 ## Executive Summary
 
-This phase defines the business scope for an enterprise-grade Space Mission Data & AI Platform before any architecture, infrastructure, or implementation work begins. The analysis focuses on where data engineering and artificial intelligence create measurable operational and commercial value across space operations, Earth observation, satellite communications, climate intelligence, and mission support.
+This phase preserves the original business analysis while identifying which use cases belong to this Earth-observation repository. SSA use cases were transferred; each of the 30 use cases is dispositioned in [03-use-case-analysis.md](./03-use-case-analysis.md).
 
-The strongest near-term opportunity for a laptop-constrained, open-source capstone is an Earth Observation Operations Intelligence scope built around wildfire detection, flood monitoring, illegal fishing detection, drought and crop analytics, disaster impact assessment, and image metadata quality. This scope preserves aerospace relevance, uses free datasets, and still demonstrates a credible end-to-end data and AI portfolio.
+The active repository scope is Earth Observation Operations Intelligence: wildfire detection, flood monitoring, maritime activity, drought and crop analytics, disaster impact assessment, and image metadata quality. It uses open datasets and demonstrates an end-to-end data and AI portfolio on laptop-scale infrastructure.
 
 ## Key Findings
 
@@ -23,7 +23,7 @@ The strongest near-term opportunity for a laptop-constrained, open-source capsto
 | [03-use-case-analysis.md](./03-use-case-analysis.md) | Detailed analysis for each use case including KPIs, data needs, AI opportunities, and risks |
 | [04-use-case-ranking.md](./04-use-case-ranking.md) | Weighted scoring model and ranked portfolio of use cases |
 | [05-mvp-definition.md](./05-mvp-definition.md) | Recommended capstone scope, exclusions, MVP goals, and success criteria |
-| [06-roadmap.md](./06-roadmap.md) | Five-version business roadmap from MVP to advanced platform capabilities |
+| [06-roadmap.md](./06-roadmap.md) | EO and environmental roadmap; Versions 4–5 are recorded as transferred to the SSA project |
 | [07-stakeholders.md](./07-stakeholders.md) | Stakeholder map, objectives, pain points, and decision responsibilities |
 | [08-kpis.md](./08-kpis.md) | KPI catalog aligned to operational, AI, service, and business outcomes |
 | [09-risks.md](./09-risks.md) | Business, data, security, operational, and compliance risks |
@@ -34,12 +34,11 @@ The strongest near-term opportunity for a laptop-constrained, open-source capsto
 
 ```mermaid
 flowchart LR
-    A[Space Data Sources] --> B[Operational Decisions]
-    B --> C[Mission Reliability]
-    B --> D[Commercial Service Quality]
-    B --> E[Earth Observation Insights]
-    B --> F[Public Safety and Climate Response]
-    B --> G[Portfolio and Cost Optimization]
+    A[EO and Environmental Data] --> B[Regional Analysis]
+    B --> C[Disaster Response]
+    B --> D[Maritime Monitoring]
+    B --> E[Climate, Dust and Air Quality]
+    B --> F[Evidence-Based Public-Sector Decisions]
 ```
 
 ## Recommended Scope

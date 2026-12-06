@@ -74,7 +74,7 @@ CREATE TABLE IF NOT EXISTS metadata.streaming_run (
 );
 CREATE TABLE IF NOT EXISTS metadata.streaming_run_detail (
     run_id            TEXT NOT NULL REFERENCES metadata.streaming_run(run_id) ON DELETE CASCADE,
-    unit_name         TEXT NOT NULL,   -- e.g. telemetry_produce, raw_ingest_consumer, validation_consumer, stream_sat_health_1m
+    unit_name         TEXT NOT NULL,   -- e.g. fire_replay_produce, raw_ingest_consumer, validation_consumer, stream_fire_aoi_1h
     status            TEXT NOT NULL DEFAULT 'RUNNING',
     started_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     ended_at          TIMESTAMPTZ NULL,
@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS metadata.ingestion_run (
 );
 CREATE TABLE IF NOT EXISTS metadata.ingestion_run_detail (
     run_id            TEXT NOT NULL REFERENCES metadata.ingestion_run(run_id) ON DELETE CASCADE,
-    unit_name         TEXT NOT NULL,   -- source code, e.g. SWPC, FIRMS, OPENAQ
+    unit_name         TEXT NOT NULL,   -- source code, e.g. FIRMS, OPENAQ
     status            TEXT NOT NULL DEFAULT 'RUNNING',
     started_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     ended_at          TIMESTAMPTZ NULL,
@@ -215,3 +215,20 @@ CREATE INDEX IF NOT EXISTS ix_transformation_run_detail_run_id  ON metadata.tran
 CREATE INDEX IF NOT EXISTS ix_serving_run_detail_run_id         ON metadata.serving_run_detail (run_id);
 CREATE INDEX IF NOT EXISTS ix_bi_run_detail_run_id              ON metadata.bi_run_detail (run_id);
 CREATE INDEX IF NOT EXISTS ix_streaming_run_detail_run_id       ON metadata.streaming_run_detail (run_id);
+
+-- ---------------------------------------------------------------------------
+-- pipeline_watermark — last successfully requested date window per source
+-- unit. Watermarks advance only after a successful source/replay task; the
+-- stored range lets manual runs overlap the previous window for late data.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS metadata.pipeline_watermark (
+    pipeline_name       TEXT NOT NULL CHECK (pipeline_name IN ('ingestion', 'streaming')),
+    unit_name           TEXT NOT NULL,
+    last_window_start   DATE NOT NULL,
+    last_window_end     DATE NOT NULL,
+    last_run_id         TEXT NULL,
+    last_successful_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (pipeline_name, unit_name),
+    CHECK (last_window_start <= last_window_end)
+);

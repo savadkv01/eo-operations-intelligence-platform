@@ -15,9 +15,9 @@ class _RetrievalJob:
 
 class _FeatureStoreStub:
     def get_historical_features(self, *, entity_df, features, full_feature_names=False):
-        assert features == ["satellite_health_daily:health_score"]
+        assert features == ["scene_catalog_metadata:cloud_cover"]
         result = entity_df.copy()
-        result["satellite_health_daily__health_score"] = 0.75
+        result["scene_catalog_metadata__cloud_cover"] = 35.4
         return _RetrievalJob(result)
 
 
@@ -25,7 +25,7 @@ def test_training_dataset_version_and_entity_split_are_reproducible(tmp_path):
     base = datetime(2026, 10, 1, tzinfo=timezone.utc)
     rows = [
         {
-            "sat_key": f"SAT-{index:02d}",
+            "scene_key": f"SCENE-{index:02d}",
             "event_timestamp": base + timedelta(days=index),
             "label": index % 2,
         }
@@ -36,8 +36,8 @@ def test_training_dataset_version_and_entity_split_are_reproducible(tmp_path):
     first = build_training_dataset(
         _FeatureStoreStub(),
         entity_dataframe=entity_frame,
-        feature_refs=["satellite_health_daily:health_score"],
-        entity_key="sat_key",
+        feature_refs=["scene_catalog_metadata:cloud_cover"],
+        entity_key="scene_key",
         label_column="label",
         split_seed="release-1",
         train_fraction=0.5,
@@ -45,8 +45,8 @@ def test_training_dataset_version_and_entity_split_are_reproducible(tmp_path):
     second = build_training_dataset(
         _FeatureStoreStub(),
         entity_dataframe=entity_frame,
-        feature_refs=["satellite_health_daily:health_score"],
-        entity_key="sat_key",
+        feature_refs=["scene_catalog_metadata:cloud_cover"],
+        entity_key="scene_key",
         label_column="label",
         split_seed="release-1",
         train_fraction=0.5,
@@ -54,7 +54,7 @@ def test_training_dataset_version_and_entity_split_are_reproducible(tmp_path):
 
     assert first.dataset_version == second.dataset_version
     assert first.manifest["row_count"] == 40
-    assert set(first.train["sat_key"]).isdisjoint(set(first.validation["sat_key"]))
+    assert set(first.train["scene_key"]).isdisjoint(set(first.validation["scene_key"]))
     assert len(first.train) + len(first.validation) == 40
     persisted = first.persist(tmp_path)
     assert (persisted / "train.parquet").is_file()

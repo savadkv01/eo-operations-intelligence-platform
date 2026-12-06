@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.10.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
   "name": "6627c6ca5d995a67f5cd",
   "position": {
-    "x": 640,
-    "y": 290,
-    "z": 4,
+    "x": 640.0,
+    "y": 290.0,
+    "width": 604.0,
     "height": 310,
-    "width": 604,
+    "z": 4,
     "tabOrder": 4
   },
   "visual": {
@@ -27,8 +27,7 @@
                 }
               },
               "queryRef": "climate_indicator_daily.event_date",
-              "nativeQueryRef": "event_date",
-              "active": true
+              "nativeQueryRef": "event_date"
             }
           ]
         },

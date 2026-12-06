@@ -17,10 +17,6 @@
 | Maritime (fishing) | `silver_vessel` | ↑ same | MVP |
 | Imagery catalog | `silver_scene` | ↑ same | MVP |
 | Reference AOI | `ref_aoi` | ↑ same | MVP |
-| Satellite telemetry | `silver_telemetry` | [satellite-quality-rules.md](../../quality/rules/satellite-quality-rules.md) | Sim |
-| Orbit | `silver_orbit` | [orbit-quality-rules.md](../../quality/rules/orbit-quality-rules.md) | Sim |
-| Launch events | `silver_launch` | [launch-quality-rules.md](../../quality/rules/launch-quality-rules.md) | Sim |
-| Space weather | `silver_space_weather` | [weather-quality-rules.md](../../quality/rules/weather-quality-rules.md) | Sim |
 
 ---
 

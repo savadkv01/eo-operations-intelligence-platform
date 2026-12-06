@@ -16,8 +16,7 @@ and applies it inside Superset.
 | `ops_eo` | Earth Observation (EO tabs) | `wildfire_daily`,`flood_daily`,`aoi_validation`,`scene_catalog` | EO event types |
 | `ops_maritime` | EO (Maritime tab) | `vessel_activity` | RLS: maritime only |
 | `steward` | Platform Operations | `catalog_quality`,`scene_catalog`, observability | eng view |
-| `ai` | AI / feature view | feature/offline, sim marts | training inputs |
-| `demo` | Sim dashboards | `sat_health`,`launch_monthly`,`weather_impact` | labelled sim |
+| `ai` | AI / feature view | approved feature/offline datasets | training inputs |
 | `analyst` | SQL Lab (personal) | certified datasets (read) | cannot publish ad-hoc SQL |
 
 Roles are created post-import via the `superset` CLI; grants map to the datasets
@@ -29,7 +28,6 @@ above.
 | --- | --- | --- |
 | Maritime scope | `ops_maritime` | `vessel_activity` only (dataset-level grant) |
 | EO event scope | `ops_eo` | `event_type in ('fire','flood')` on validation |
-| Sim isolation | `demo` | sim datasets only; excluded from MVP datasets |
 
 RLS is applied both as **dataset grants** (a role can't see a dataset it isn't
 granted) and **row filters** where a shared dataset carries mixed audiences.

@@ -134,14 +134,6 @@ flowchart LR
 ### 10. SLA Compliance — serving latency metric (see `serving/slas.md`)
 - Owner: Platform Lead · 5-min scrape · ≥0.99 green · service commitment.
 
-## Simulation-Track KPIs (`sim`, post-MVP)
-
-| KPI | Formula | Source · dataset | Owner | Threshold | Impact |
-| --- | --- | --- | --- | --- | --- |
-| Mean Satellite Health | `avg(health_score)` | `gold.fact_sat_health` · `sat_health` | Platform Lead | ≥0.8 nominal | asset uptime (demo) |
-| Launch Success Rate | `avg(success_rate)` | `gold.kpi_launch_monthly` · `launch_monthly` | Platform Lead | ≥0.9 | mission reliability (demo) |
-| Storm Days | `count(max_kp_index≥5)` | `gold.fact_weather_impact` · `weather_impact` | Platform Lead | ≥5 alert | space-weather risk (demo) |
-
 ## Consistency Guarantees
 
 - KPI banding (severity, quality band, trust, status, storm-day) is **pre-computed

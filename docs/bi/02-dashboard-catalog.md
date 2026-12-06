@@ -14,15 +14,8 @@ flowchart TD
       EO["Earth Observation<br/>(ops_eo, ops_maritime)"]
       Plat["Platform Operations<br/>(steward, ai, exec)"]
     end
-    subgraph SIM["Simulation-Track — post-MVP demonstrator (demo)"]
-      Sat["Satellite Operations `sim`"]
-      Launch["Launch Operations `sim`"]
-      Weather["Space Weather `sim`"]
-    end
     Exec --> EO
     Exec --> Plat
-    Exec -. sim tiles .-> Sat
-    EO --> Sat
 ```
 
 ## Catalog
@@ -32,16 +25,12 @@ flowchart TD
 | Executive | MVP + platform | Leadership · `exec` | `platform_daily`, `aoi_validation` | [executive-dashboard.md](../../bi/dashboards/executive-dashboard.md) |
 | Earth Observation | MVP | EO/Maritime · `ops_eo`,`ops_maritime` | `wildfire_daily`,`flood_daily`,`scene_catalog`,`vessel_activity` | [earth-observation-dashboard.md](../../bi/dashboards/earth-observation-dashboard.md) |
 | Platform Operations | MVP | Engineers · `steward`,`ai` | `catalog_quality` + observability | [platform-dashboard.md](../../bi/dashboards/platform-dashboard.md) |
-| Satellite Operations `sim` | Sim | Demo · `demo` | `sat_health` | [satellite-dashboard.md](../../bi/dashboards/satellite-dashboard.md) |
-| Launch Operations `sim` | Sim | Demo · `demo` | `launch_monthly` | [launch-dashboard.md](../../bi/dashboards/launch-dashboard.md) |
-| Space Weather `sim` | Sim | Demo · `demo` | `weather_impact` | [weather-dashboard.md](../../bi/dashboards/weather-dashboard.md) |
 
 ## Design Principle
 
-Dashboards are organised by **audience**, each mapped 1:1 to an RBAC role. The
-prompt's six named dashboards are all delivered; the MVP-primary trio (Executive,
-Earth Observation, Platform) carries the real business value, and the sim trio is
-retained as a technical demonstrator per ADR-09.
+Dashboards are organised by **audience**, each mapped 1:1 to an RBAC role. Only
+dashboards backed by active EO, maritime, environmental, or platform-operations
+products are in scope; SSA dashboards were transferred to the separate SSA project.
 
 ## Maritime Placement
 

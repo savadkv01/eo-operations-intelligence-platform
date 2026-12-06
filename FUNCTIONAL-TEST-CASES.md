@@ -135,22 +135,9 @@ is a **fail** — empty input must surface as "no data", never a false zero.
 
 ---
 
-## Suite 9 — Simulation Track (post-MVP demonstrator) 🔄
+## Suite 9 — Climate / Dust / Air-Quality
 
-> Synthetic data (ADR-09). Functional intent only; not business-validated against real ground truth.
-
-| ID | Given | When | Then | Acceptance | Pri |
-| --- | --- | --- | --- | --- | --- |
-| FT-SIM-01 | Synthetic telemetry for a satellite over a day | Health scoring runs | The satellite gets a **daily health score + status band** | `health_score` present; ≥0.8 = nominal | P3 |
-| FT-SIM-02 | A 1-minute telemetry window with injected anomalies | Streaming aggregation runs | Near-real-time **anomaly rate** is reported per minute | `stream_sat_health_1m` = 1 row/sat/min; anomaly rate reflects injection | P3 |
-| FT-SIM-03 | A month of synthetic launches for a provider | Launch rollup runs | Monthly **success rate** is reported per provider | `success_rate` computed; ≥0.9 threshold banding | P3 |
-| FT-SIM-04 | A geomagnetic storm window (Kp ≥ 5) | Weather-impact correlation runs | **Storm days** are flagged and correlated with anomalies | `count(max_kp_index ≥ 5)` ≥ threshold → alert | P3 |
-
----
-
-## Suite 10 — Planned: Climate / Dust / Air-Quality (authored, not built) 📐
-
-> Will become active when extension prompts `05b`–`16b` are executed (see [README.md](README.md#planned-expansion--climate-dust--air-quality-monitoring)).
+> Validate climate and air-quality products against the documented evidence and data-availability gates.
 
 | ID | Given | When | Then | Acceptance | Pri |
 | --- | --- | --- | --- | --- | --- |
@@ -166,8 +153,7 @@ is a **fail** — empty input must surface as "no data", never a false zero.
 
 - **Environment:** run against the certified serving products / BI datasets (post-Gold), using a
   known fixture window (e.g. a real Copernicus-EMS activation date) as ground truth for corroboration tests.
-- **Cadence:** run the MVP suites (1–8) each release; sim suite (9) on demo builds; climate suite (10)
-  activates after the respective `*b` phase completes.
+- **Cadence:** run suites 1–9 for each release; track unexecuted tests with observed evidence, not assumed outcomes.
 - **Result record (per test):** ID · date · build/commit · Pass/Fail · observed value vs acceptance · notes.
 - **Definition of release-ready:** all **P1** MVP tests pass; no P1 regression; open P2/P3 tracked.
 
@@ -175,5 +161,4 @@ is a **fail** — empty input must surface as "no data", never a false zero.
 | --- | --- | --- |
 | Wildfire / Flood / Maritime / Validation | 17 | P1 core decision paths |
 | Change / Catalog / Executive / Governance | 15 | P1–P2 reusable + trust |
-| Simulation | 4 | P3 demonstrator |
-| Climate (planned) | 5 | P2–P3 future |
+| Climate / Dust / Air Quality | 5 | P2–P3 |

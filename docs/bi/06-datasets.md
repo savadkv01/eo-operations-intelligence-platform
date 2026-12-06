@@ -28,9 +28,6 @@ This document explains the dataset **tiers** and their lifecycle/ownership.
 | `aoi_validation` | `serving.serving_aoi_validation` | MVP |
 | `platform_daily` | `serving_agg.mv_kpi_platform_daily` | MVP (materialized) |
 | `catalog_quality` | `serving.serving_scene_catalog` (aggregate) | MVP |
-| `sat_health` | `gold.fact_sat_health` | Sim |
-| `launch_monthly` | `gold.kpi_launch_monthly` | Sim |
-| `weather_impact` | `gold.fact_weather_impact` | Sim |
 
 ## Lifecycle
 

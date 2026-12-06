@@ -1,7 +1,13 @@
-"""Ad-hoc Gold layer verification query (DuckDB warehouse)."""
+"""Ad-hoc climate Gold verification query (DuckDB warehouse)."""
+import os
+from pathlib import Path
+
 import duckdb
 
-con = duckdb.connect("/tmp/space.duckdb")
+path = os.environ.get(
+    "DBT_DUCKDB_PATH", str(Path(__file__).resolve().parents[1] / "dbt" / "space.duckdb")
+)
+con = duckdb.connect(path, read_only=True)
 
 tables = [
     r[0]
@@ -14,7 +20,7 @@ tables = [
 print("TABLES:", tables)
 print()
 
-for tbl in ("main_gold.fact_sat_health", "main_gold.fact_weather_impact"):
+for tbl in ("main_gold.fact_air_quality_daily", "main_gold.fact_dust_event_daily"):
     n = con.execute(f"select count(*) from {tbl}").fetchone()[0]
     cur = con.execute(f"select * from {tbl} limit 5")
     cols = [d[0] for d in cur.description]

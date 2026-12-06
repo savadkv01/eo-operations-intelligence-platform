@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.10.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
   "name": "ba4078d24c8eb17d5d20",
   "position": {
-    "x": 434.66666666666669,
-    "y": 104,
-    "z": 3,
+    "x": 434.6666666666667,
+    "y": 104.0,
+    "width": 809.3333333333334,
     "height": 310,
-    "width": 809.33333333333337,
+    "z": 3,
     "tabOrder": 3
   },
   "visual": {
@@ -27,8 +27,7 @@
                 }
               },
               "queryRef": "wildfire_daily.event_date",
-              "nativeQueryRef": "event_date",
-              "active": true
+              "nativeQueryRef": "event_date"
             }
           ]
         },

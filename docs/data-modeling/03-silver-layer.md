@@ -23,19 +23,12 @@ Window by natural key, order by `_event_ts` desc, keep rank 1; conflicts logged 
 
 ## Core Entities
 
-Entities are tagged by delivery **track**: **MVP** = the six Earth-observation /
-maritime use cases on real open data; **Sim** = the spacecraft operations track,
-retained as a technical demonstrator on *synthetic* data and excluded from the
-MVP (see [05-mvp-definition.md](../business/05-mvp-definition.md) and ADR-09).
+The table below lists active Earth-observation and maritime entities. Satellite,
+orbit, launch, and space-weather entities were transferred to the separate SSA
+project; see [ADR-13](17-adr.md#adr-13).
 
 | Entity | Grain | Key | Track |
 | --- | --- | --- | --- |
-| `dim_satellite` | 1 row/satellite | `sat_key` | Sim |
-| `dim_sensor` | 1 row/sensor | `sensor_key` | Sim |
-| `dim_mission` | 1 row/mission | `mission_key` | Sim |
-| `fact_launch_event` | 1 row/launch | `launch_key` | Sim |
-| `orbit_trajectory` | 1 row/sat/timestamp | `sat_key`+`ts` | Sim |
-| `dim_ground_station` | 1 row/station | `station_key` | Sim |
 | `obs_fire` | 1 row/detection | `fire_key` | MVP |
 | `obs_flood` | 1 row/scene/aoi | `flood_key` | MVP |
 | `obs_vessel` | 1 row/vessel identity | `vessel_key` | MVP |
@@ -45,16 +38,14 @@ MVP (see [05-mvp-definition.md](../business/05-mvp-definition.md) and ADR-09).
 
 ```mermaid
 erDiagram
-    dim_mission ||--o{ dim_satellite : operates
-    dim_satellite ||--o{ dim_sensor : carries
-    dim_satellite ||--o{ orbit_trajectory : tracks
-    dim_satellite ||--o{ dim_ground_station : contacts
-    dim_mission ||--o{ fact_launch_event : launched_by
+    ref_aoi ||--o{ obs_fire : scopes
+    ref_aoi ||--o{ obs_flood : scopes
+    ref_aoi ||--o{ obs_index : scopes
+    ref_aoi ||--o{ obs_vessel : scopes
 ```
 
 ## Standardization
 
-- Telemetry: canonical units, sensor naming registry.
 - Geospatial: WGS84, AOI tile ids.
 - Imagery: harmonized band/index naming (NDVI, NDWI, dNBR).
 - Maritime: ISO-3166 flag codes, canonical vessel-type vocabulary, MMSI as identity key.

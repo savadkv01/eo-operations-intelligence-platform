@@ -15,7 +15,7 @@
 | INC-01 | EO feed delayed (freshness breach) | 🔴 | FreshnessBreach | RB-01 |
 | INC-02 | NASA / provider API unavailable | 🔴 | error-rate / volume | RB-02 |
 | INC-03 | Schema unexpectedly changes | 🔴 | SchemaChanged | RB-03 |
-| INC-04 | Duplicate launch / detection events | 🟠 | DuplicateSpike | RB-04 |
+| INC-04 | Duplicate event records | 🟠 | DuplicateSpike | RB-04 |
 | INC-05 | Corrupted Earth-observation files | 🟠 | file integrity | RB-05 |
 | INC-06 | Missing partitions | 🟠 | reconciliation | RB-06 |
 | INC-07 | Space-weather feed outage | 🟠 | freshness | RB-01 |

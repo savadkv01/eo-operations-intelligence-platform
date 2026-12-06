@@ -67,8 +67,8 @@ stateDiagram-v2
 
 The BI layer is scoped to the **Earth Observation Operations Intelligence MVP**
 (wildfire, flood, maritime, imagery catalog, detection validation). Spacecraft
-satellite/launch/weather dashboards are delivered as clearly-labelled
-**simulation-track demonstrators** (ADR-09), never presented as real-data KPIs.
+satellite, launch, and weather dashboards were transferred with the SSA project;
+they are not part of this repository's BI scope.
 
 See [../../docs/business/05-mvp-definition.md](../../docs/business/05-mvp-definition.md).
 

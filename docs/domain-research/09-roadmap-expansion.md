@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This document describes how the dataset ecosystem can evolve beyond the MVP into progressively more advanced space operations capabilities. The expansion path mirrors the Phase 1 business roadmap: prove value with Earth observation operations first, then add forecasting, multi-domain fusion, space weather, and eventually telemetry-driven and digital-twin capabilities. Each stage adds specific datasets and explains the new engineering capabilities required, keeping every step consistent with open-data and constrained-hardware principles until cloud scale becomes justified.
+This document preserves the original dataset-expansion analysis. Stages 1–3 cover Earth-observation and environmental ideas; the proposed space-weather and telemetry stages have been transferred to the separate SSA project and are not commitments on this repository's roadmap.
 
 ## Expansion Stages
 
@@ -25,13 +25,13 @@ This document describes how the dataset ecosystem can evolve beyond the MVP into
 
 > **Formalized initiative (Stages 2-3):** The environmental capabilities above are delivered as a concrete **climate, dust & air-quality** expansion using tabular/statistical-API sources — **OpenAQ, Sentinel-5P/TROPOMI, MODIS/VIIRS AOD**, plus indicators derived from already-ingested LST/NDVI/SST/Global Forest Watch data. **CAMS and ERA5 are kept as raw NetCDF sources and are deferred** (they need a binary blob-landing capability); geostationary GOES/SEVIRI is likewise deferred (16 GB budget). Delivery is via extension prompts `05b`-`16b` in [../../.github/prompts/](../../.github/prompts/).
 
-### Stage 4 - Space Weather and Mission Context
+### Stage 4 - Transferred to the SSA project
 
 - **New datasets:** NOAA SWPC, NASA DONKI, GOES, Space-Track, CelesTrak history.
 - **Capability:** space weather forecasting support and acquisition planning context.
 - **New engineering needs:** real-time index ingestion, orbital propagation services.
 
-### Stage 5 - Telemetry-driven Operations and Digital Twin
+### Stage 5 - Transferred to the SSA project
 
 - **New datasets:** simulated and (where available) real telemetry, N2YO live tracking, JPL Horizons.
 - **Capability:** health scoring, anomaly detection, and a digital twin of a satellite fleet.
@@ -43,11 +43,11 @@ This document describes how the dataset ecosystem can evolve beyond the MVP into
 flowchart LR
     S1[Stage 1 EO Operations] --> S2[Stage 2 Forecasting]
     S2 --> S3[Stage 3 Multi-domain Fusion]
-    S3 --> S4[Stage 4 Space Weather and Mission Context]
-    S4 --> S5[Stage 5 Telemetry and Digital Twin]
+    S3 -. transferred .-> S4[Stage 4 SSA: Space Weather]
+    S4 -. transferred .-> S5[Stage 5 SSA: Telemetry and Digital Twin]
 ```
 
-## Target End-state Capabilities
+## Historical End-state Proposals — SSA Project
 
 | Vision | Enabling Datasets | Key Shift |
 | --- | --- | --- |
@@ -63,8 +63,8 @@ flowchart LR
 | Stage 1 | 10 | Batch + API on-demand |
 | Stage 2 | 14 | Batch historical |
 | Stage 3 | 17 | Streaming + batch |
-| Stage 4 | 22 | Real-time + reference |
-| Stage 5 | 28+ | Streaming + simulation |
+| Stage 4 — SSA project | 22 | Real-time + reference |
+| Stage 5 — SSA project | 28+ | Streaming + simulation |
 
 ## Guardrails for Expansion
 

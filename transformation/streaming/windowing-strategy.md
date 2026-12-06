@@ -1,27 +1,18 @@
-# Design — Windowing Strategy
+# FIRMS Windowing Strategy
 
-> Spec: [docs/transformation/05-streaming-processing.md](../../docs/transformation/05-streaming-processing.md)
+> Specification: [docs/transformation/05-streaming-processing.md](../../docs/transformation/05-streaming-processing.md)
 
-## Windows
+| Parameter | Value | Rationale |
+| --- | --- | --- |
+| Window | 1 hour, tumbling | Non-overlapping AOI counts and FRP statistics reconcile to daily batch grain |
+| Watermark | 6 hours | Bounds state while allowing for hour-scale FIRMS publication delays |
+| Output | Append | Emit a completed window once the watermark passes its end |
+| Checkpoint | `SPARK_CHECKPOINT_DIR/stream_fire_aoi_1h` | Recover offsets and bounded aggregation state |
 
-| Window | Duration | Slide | Use |
-| --- | --- | --- | --- |
-| Live health | 1 min | 30 s | overlapping sliding windows for smooth live trend |
-| Hourly rollup | 1 hour | tumbling | batch reconciliation |
-| Daily KPI | 1 day | tumbling | Gold marts |
+Watermark is based on the maximum observed FIRMS acquisition event time, not the
+wall clock. Events beyond the watermark are excluded from streaming state but
+remain in Bronze for batch reprocessing. Replay sorts detections by their
+original event time; it does not retimestamp old observations to make windows
+appear fresher.
 
-## Watermark
-
-`watermark = max(event_time) − 2 min`. Window state retained until watermark passes `window.end`, then result emitted (append mode) and state evicted — bounds memory.
-
-## Late data
-
-| Lateness | Action |
-| --- | --- |
-| ≤ watermark | included in window |
-| > watermark | dropped from streaming state; counted in a metric; recovered by nightly batch |
-
-## Tumbling vs sliding
-
-- **Sliding** (1 min / 30 s) for live dashboards: smoother, overlapping.
-- **Tumbling** for KPI rollups: non-overlapping, exact daily/hourly buckets.
+Gold `kpi_wildfire_aoi_daily` remains the authoritative daily result.

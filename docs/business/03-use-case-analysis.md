@@ -4,6 +4,45 @@
 
 This document provides a structured business analysis for 30 space-industry and adjacent-domain use cases. Each use case is assessed using the same decision framework so leadership can compare business value, stakeholder impact, data requirements, AI opportunity, and risk exposure without discussing implementation details.
 
+## Use-Case Disposition for This Repository
+
+The analysis below is retained as business history. Only use cases marked **EO platform**
+are part of this repository's current scope; SSA use cases were transferred to a separate
+project, and the remaining use cases are out of scope.
+
+| UC | Use case | Disposition |
+| --- | --- | --- |
+| UC-01 | Satellite Telemetry Monitoring | SSA project |
+| UC-02 | Satellite Health Scoring | SSA project |
+| UC-03 | Satellite Anomaly Detection | SSA project |
+| UC-04 | Predictive Maintenance for Space Assets | SSA project |
+| UC-05 | Ground Station Scheduling Optimization | SSA project |
+| UC-06 | Satellite Communication Capacity Optimization | Out of scope |
+| UC-07 | Orbit Prediction Support | SSA project |
+| UC-08 | Collision Avoidance Prioritization | SSA project |
+| UC-09 | Launch Readiness Analytics | SSA project |
+| UC-10 | Launch Failure Investigation Support | SSA project |
+| UC-11 | Fuel Optimization for Station Keeping | SSA project |
+| UC-12 | Mission Planning and Scheduling | SSA project |
+| UC-13 | Payload Performance Monitoring | SSA project |
+| UC-14 | Earth Observation Change Detection | EO platform |
+| UC-15 | Wildfire Detection and Progression Monitoring | EO platform |
+| UC-16 | Flood Monitoring and Impact Assessment | EO platform |
+| UC-17 | Drought and Crop Stress Analytics | EO platform |
+| UC-18 | Illegal Fishing Detection | EO platform |
+| UC-19 | Maritime Vessel Anomaly Detection | EO platform |
+| UC-20 | Aviation Weather Risk Intelligence | Out of scope |
+| UC-21 | Space Weather Forecasting Support | SSA project |
+| UC-22 | Space Debris Monitoring and Prioritization | SSA project |
+| UC-23 | CubeSat Fleet Operations Management | SSA project |
+| UC-24 | Astronaut Health and Habitat Monitoring | Out of scope |
+| UC-25 | Image Metadata Quality and Catalog Management | EO platform |
+| UC-26 | Satcom Customer SLA Assurance | Out of scope |
+| UC-27 | Disaster Damage Assessment Prioritization | EO platform |
+| UC-28 | Climate Emissions and Methane Monitoring | EO platform |
+| UC-29 | Ground Equipment Maintenance Analytics | Out of scope |
+| UC-30 | Mission Cost and Portfolio Optimization | Out of scope |
+
 ## Analysis Framework
 
 Each use case includes:

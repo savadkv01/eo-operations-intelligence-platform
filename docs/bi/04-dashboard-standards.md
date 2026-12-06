@@ -50,7 +50,6 @@ predictably regardless of author.
 | Good / nominal / corroborated | green | status, trust, SLA-met |
 | Warning / degraded / amber band | amber | thresholds near breach |
 | Critical / extreme / breach | red | severity extreme, SLA breach |
-| Informational / sim | grey/blue + `sim` tag | simulation-track charts |
 | Flood / water | blue | NDWI, flood-day |
 | Fire | orange-red | detections, FRP |
 
@@ -58,13 +57,11 @@ predictably regardless of author.
 
 - All time columns are named `*_date` and typed `DATE` in the certified datasets.
 - Default grain: day. Executive trends: last 30 days; Platform: last 24 h/7 d.
-- Sim launch is month-grain (`month_key`).
 
-## Sim Labelling Standard
+## Source and Scope Labelling
 
-Every simulation-track chart title ends with the ` sim ` tag and a grey ribbon,
-and the dashboard description states "Simulation-Track demonstrator (ADR-09)".
-This is a hard standard, not a suggestion.
+Every dashboard title, subtitle, and description accurately reflects its
+source, analytical scope, and data limitations.
 
 ## Checklist (pre-publish)
 

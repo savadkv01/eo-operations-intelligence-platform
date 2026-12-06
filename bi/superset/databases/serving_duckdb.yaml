@@ -17,14 +17,6 @@ extra:
   engine_params:
     connect_args:
       read_only: true
-      config:
-        # httpfs settings for the `sim` datasets that read s3://gold/*.parquet.
-        # Values are environment placeholders resolved during import.
-        s3_endpoint: "${DUCKDB_S3_ENDPOINT}"
-        s3_access_key_id: "${MINIO_ROOT_USER}"
-        s3_secret_access_key: "${MINIO_ROOT_PASSWORD}"
-        s3_use_ssl: false
-        s3_url_style: path
   schemas_allowed_for_file_upload: []
 version: 1.0.0
 uuid: b1000000-0000-4000-8000-000000000001

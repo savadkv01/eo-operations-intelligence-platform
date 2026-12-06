@@ -14,8 +14,8 @@ Data flow
 2. Load the Copernicus-EMS AOI reference *seed* shipped in-repo
    (``transformation/seeds/aoi_reference.geojson``) — reference/master data that
    also serves as validation ground truth.
-3. Run the tested Gold aggregations (sim + MVP EO).
-4. Write all ten Gold marts with an **explicit** Spark schema so all-null
+3. Run the tested EO and climate Gold aggregations.
+4. Write Gold marts with an **explicit** Spark schema so all-null
    columns never break ``createDataFrame`` and empty marts still land a readable
    (0-row) Parquet, keeping the serving contract stable.
 
@@ -42,8 +42,7 @@ from transformation.batch.climate_silver_to_gold import (
 from transformation.batch.silver_to_gold import (
     fire_aoi_attribution,
     gold_aoi_validation, gold_earth_observation, gold_flood_aoi,
-    gold_launch_performance, gold_satellite_health, gold_scene_catalog,
-    gold_space_weather_impact, gold_vessel_activity, gold_wildfire_aoi,
+    gold_scene_catalog, gold_vessel_activity, gold_wildfire_aoi,
     gold_maritime_activity,
 )
 from transformation.geospatial.spatial_transform import overlapping_reporting_pairs
@@ -147,11 +146,6 @@ def build_marts(silver: dict[str, list[dict[str, Any]]],
             aoi_centroids=_aoi_centroids(aois)),
         "fact_climate_indicator_daily": gold_climate_indicator_daily(index, aois),
         "fact_vegetation_health_daily": gold_vegetation_health_daily(index, aois),
-        # --- Simulation-track marts (post-MVP demonstrator, ADR-09) ---
-        "fact_sat_health": gold_satellite_health(silver.get("telemetry", [])),
-        "kpi_launch_monthly": gold_launch_performance(silver.get("launch", [])),
-        "fact_weather_impact": gold_space_weather_impact(
-            silver.get("space_weather", []), silver.get("telemetry", [])),
     }
 
 
@@ -223,20 +217,6 @@ def _gold_spark_schemas():  # pragma: no cover - needs Spark
             _d("area_km2"), _s("geo_key"), _s("bbox"), _s("aoi_role"),
             _b("rollup_eligible"), _s("sub_region"), _b("is_ems_activation"), _b("cropland"),
         ]),
-        "fact_sat_health": StructType([
-            _s("sat_key"), _s("date_key"), _l("samples"), _d("health_score"),
-            _l("anomaly_samples"), _l("labelled_anomalies"), _d("anomaly_density"),
-            _d("battery_voltage_drift"),
-        ]),
-        "kpi_launch_monthly": StructType([
-            _s("provider_key"), _s("month_key"), _l("launches"), _l("successes"),
-            _d("success_rate"), _l("cadence_per_month"), _d("mean_delay_days"),
-        ]),
-        "fact_weather_impact": StructType([
-            _s("date_key"), _d("max_kp_index"), _d("mean_kp_index"),
-            _l("storm_events"), _l("telemetry_samples"), _l("anomaly_samples"),
-            _d("anomaly_rate"),
-        ]),
         # --- Climate / dust / air-quality marts (Phase 9b) ---
         "fact_air_quality_daily": StructType([
             _s("aoi_key"), _s("date_key"), _d("pm25_mean"), _d("pm25_max"),
@@ -291,7 +271,7 @@ def run_gold_spark(seed_path: str | None = None) -> None:  # pragma: no cover - 
 
     silver = {
         entity: _read_silver(entity)
-        for entity in ("telemetry", "space_weather", "fire", "vessel", "scene",
+        for entity in ("fire", "vessel", "scene",
                        "index", "air_quality", "aerosol", "atmos_column", "wind",
                        "maritime")
     }

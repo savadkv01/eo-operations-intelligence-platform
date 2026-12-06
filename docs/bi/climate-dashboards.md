@@ -7,8 +7,8 @@
 ## Objective
 
 Give analysts and executives certified Superset dashboards to monitor **air
-quality**, **dust events**, and **climate indicators**, and promote the legacy
-`sim` Weather dashboard to real data — without introducing any new BI tooling.
+quality**, **dust events**, and **climate indicators** using certified environmental
+products — without introducing any new BI tooling.
 
 ## What Shipped
 
@@ -16,7 +16,7 @@ quality**, **dust events**, and **climate indicators**, and promote the legacy
 | --- | --- |
 | Air Quality & Dust dashboard (spec) | [`bi/dashboards/air-quality-dust-dashboard.md`](../../bi/dashboards/air-quality-dust-dashboard.md) |
 | Climate Indicators dashboard (spec) | [`bi/dashboards/climate-indicators-dashboard.md`](../../bi/dashboards/climate-indicators-dashboard.md) |
-| Weather dashboard promoted sim → real | [`bi/dashboards/weather-dashboard.md`](../../bi/dashboards/weather-dashboard.md) |
+| Weather dashboard aligned to environmental data | [`bi/dashboards/weather-dashboard.md`](../../bi/dashboards/weather-dashboard.md) |
 | Executive dashboard climate KPIs | [`bi/dashboards/executive-dashboard.md`](../../bi/dashboards/executive-dashboard.md) |
 | Certified dataset SQL (5) | [`bi/datasets/sql/`](../../bi/datasets/sql/) |
 | Superset dataset exports (5) | [`bi/superset/datasets/serving_duckdb/`](../../bi/superset/datasets/serving_duckdb/) |
@@ -102,7 +102,7 @@ onset · crop-stress spike — see the
 | --- | --- | --- | --- |
 | Reuse the certified-dataset model | Thin datasets over 11b products | Ad-hoc chart SQL / new BI DB | Zero-join reads; one definition of truth |
 | Executive climate tiles | Read `climate_daily` rollup | Scan the four wide products | Stays within 15-min caching SLA |
-| Promote Weather in place | Repoint slug `weather` to real data | New dashboard + retire old | Preserves layout/links; keeps sim demo on Simulation-Track |
+| Weather dashboard scope | Use certified environmental products | Retain a separate synthetic-data dashboard | Keeps the dashboard aligned with active platform scope |
 | Deck.gl maps | Spec + post-import config | Export map slices | Map slices need a runtime token; matches existing EO export policy |
 
 ## Acceptance

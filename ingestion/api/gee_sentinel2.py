@@ -47,6 +47,10 @@ class GeeSentinel2SceneConnector(EarthEngineStatsConnector):
             )
         else:
             features = self._fetch_scenes(aoi, date_range, limit)
+        if len(features) >= limit:
+            self.coverage_notes.append(
+                f"Sentinel-2 scene range {date_range} reached limit={limit}; coverage may be capped"
+            )
         return features, "json"
 
     def _fetch_scenes(self, bbox: list[float], datetime_range: str,

@@ -13,7 +13,7 @@ Define how the ingestion layer handles authentication, credentials, network isol
 | FIRMS | `FIRMS_MAP_KEY` | `infrastructure/env/.env` (git-ignored) |
 | Sentinel Hub | OAuth client credentials | `.env` |
 | GFW | bearer token | `.env` |
-| POWER / SWPC / CelesTrak | anonymous | — |
+| POWER | anonymous | — |
 
 Credentials are read via [`settings.py`](../../ingestion/config/settings.py); **no secret is ever hard-coded** and `.env` is git-ignored.
 

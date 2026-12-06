@@ -1,26 +1,8 @@
-# Weather & Climate Dashboard  `real`
+# Weather & Climate Dashboard
 
-> Phase 12 · Task 2 (spec) → **Phase 12b · Task 3 (promoted sim → real)**
+> Phase 12b · Task 3
 > Audience: **Climate / Air-Quality / Operations** · Superset slug: `weather`
 > Roles: `ops_climate`, `ops_airquality` (+ `exec` read)
-
-## Promotion Note (12b)
-
-This dashboard was originally a **Simulation-Track demonstrator** that fused real
-NOAA SWPC Kp with synthetic telemetry anomaly rate (dataset `weather_impact`,
-tagged `sim`, ADR-09). In Phase 12b it is **repointed to real certified climate /
-air-quality products** from Phase 11b. The layout is preserved; only the datasets
-and KPIs change, and the `sim` tag is removed.
-
-| Aspect | Before (sim) | After (real, 12b) |
-| --- | --- | --- |
-| Primary dataset | `weather_impact` (Gold httpfs) | `climate_daily` (`serving_agg.mv_kpi_climate_daily`) |
-| Supporting | — | `dust_event_daily`, `climate_indicator_daily` |
-| Track tag | `sim` | `real` |
-| Role | `demo` | `ops_climate` / `ops_airquality` / `exec` |
-
-> The original space-weather (Kp) demonstrator is retained on the
-> **Simulation-Track dashboard** so no capability is lost.
 
 ## KPI Tiles
 

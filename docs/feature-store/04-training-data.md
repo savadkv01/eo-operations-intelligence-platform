@@ -10,9 +10,9 @@ entity timestamp.
 training = build_training_dataset(
     store,
     entity_dataframe=events,
-    feature_refs=["satellite_health_daily:health_score"],
-    entity_key="sat_key",
-    label_column="label",
+    feature_refs=["scene_catalog_metadata:completeness_score"],
+    entity_key="scene_key",
+    label_column="review_label",
     split_seed="use-case-v1",
 )
 ```
@@ -38,5 +38,5 @@ does not create labels or certify them.
   management belongs to the MLflow/model phase.
 - PostgreSQL offline storage is bounded by the local database budget. Large
   history exports should be partitioned and capacity-tested before use.
-- Blocked or demo-only features must not be used to claim operational model
-  readiness.
+- Blocked or restricted catalog-only features must not be used to claim
+  operational model readiness.

@@ -10,25 +10,26 @@ Batch workflows produce the authoritative Silver, Gold, and feature datasets, ru
 
 ```mermaid
 flowchart TD
-    ST["silver_telemetry"] --> GH["gold_satellite_health"]
-    SO["silver_orbit"] --> FE["feature_engineering"]
-    SW["silver_space_weather"] --> GW["gold_space_weather_impact"]
-    ST --> GW
-    GH --> FE
-    FE --> DBT["dbt_run_gold"]
+    BR["Bronze source partitions"] --> SV["Silver conformance"]
+    SV --> DBT["Gold marts (dbt)"]
     DBT --> CK["quality_checkpoint"]
 ```
 
 Code: [transformation/orchestration/dags/transformation_pipeline_dag.py](../../transformation/orchestration/dags/transformation_pipeline_dag.py)
 
-## Schedule
+## Triggering
 
-| Job | Cadence | Trigger |
+Transformation and ingestion DAGs are manual-trigger only (`schedule=None`,
+`catchup=False`). The batch and master pipelines trigger the required
+transformation stages; the standalone transformation DAG is available for an
+operator-triggered reprocess.
+
+| Job | Trigger | Behavior |
 | --- | --- | --- |
-| Silver conformance | daily 01:00 UTC (or hourly micro-batch) | schedule |
-| Gold marts (dbt) | daily after Silver | dependency |
-| Feature engineering | daily after Silver | dependency |
-| Backfill / reprocess | on demand | manual / data fix |
+| Silver conformance | manual or pipeline dependency | Bronze to Silver |
+| Gold marts (dbt) | pipeline dependency | Silver to Gold |
+| Feature engineering | pipeline dependency | Materialize approved features |
+| Backfill / reprocess | on demand | Manual date-window override or full reprocess |
 
 ## Incremental Processing
 

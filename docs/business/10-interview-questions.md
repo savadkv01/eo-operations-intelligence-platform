@@ -4,6 +4,8 @@
 
 This document prepares the project owner to explain the business-analysis phase during technical interviews, portfolio reviews, or architecture discussions. The questions focus on judgment, scope control, business value, and trade-off quality rather than implementation specifics.
 
+Answers should describe the current Earth-observation repository scope. SSA-related examples in the retained business analysis were transferred to a separate project.
+
 ## Interview Questions and Answers
 
 ### 1. Why did you start with business analysis instead of building pipelines immediately?
@@ -24,7 +26,7 @@ Because a platform only creates value if analysts can discover and trust the dat
 
 ### 5. What makes this project still feel aerospace-focused if the MVP centers on Earth observation and maritime monitoring?
 
-Earth observation is a core aerospace business domain. The MVP still depends on space-derived data, mission-oriented monitoring, and downstream operational decisions. It also leaves a clear roadmap into telemetry, space weather, and mission operations once a credible data and decision foundation exists.
+Earth observation is a core aerospace business domain. The MVP depends on space-derived data, mission-oriented monitoring, and downstream operational decisions. Telemetry, space weather, and mission operations were transferred to a separate SSA project rather than left on this repository's roadmap.
 
 ### 6. Why did some high-profile aerospace use cases rank lower than disaster or maritime use cases?
 
@@ -56,7 +58,7 @@ Possibly not. With access to proprietary telemetry, operations data, and larger 
 
 ### 13. How does the roadmap avoid becoming a random backlog of AI ideas?
 
-Each roadmap stage expands from the business logic of the prior one. Version 1.0 proves EO monitoring value. Later versions broaden into additional environmental domains, then maritime and climate intelligence, then mission-support scenarios, and only later move into telemetry-heavy operations.
+Each roadmap stage expands from the business logic of the prior one. Versions 1.0–3.0 deepen EO, maritime, and environmental intelligence, with explicit regional coverage and a crosswalk for the climate, dust, and air-quality extension. SSA mission-support and telemetry work is out of scope here and belongs to the separate SSA project.
 
 ### 14. What is the strongest business insight from this phase?
 

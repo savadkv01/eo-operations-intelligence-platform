@@ -390,56 +390,6 @@
     "deviation": null
   },
   {
-    "dashboard": "simulation-track",
-    "page": "Simulation Track - Satellite",
-    "chart": "Satellite Health Status (sim)",
-    "chart_uuid": "c1000000-0000-4000-8000-000000000011",
-    "dataset": "sat_health",
-    "source": "bi\\superset\\charts\\sim_sat_health_status_pie.yaml",
-    "powerbi_visual": "pieChart",
-    "deviation": null
-  },
-  {
-    "dashboard": "simulation-track",
-    "page": "Simulation Track - Satellite",
-    "chart": "Mean Satellite Health Trend (sim)",
-    "chart_uuid": "c1000000-0000-4000-8000-000000000012",
-    "dataset": "sat_health",
-    "source": "bi\\superset\\charts\\sim_sat_health_trend.yaml",
-    "powerbi_visual": "clusteredColumnChart",
-    "deviation": null
-  },
-  {
-    "dashboard": "simulation-track",
-    "page": "Simulation Track - Launch",
-    "chart": "Launch Success Rate by Provider (sim)",
-    "chart_uuid": "c1000000-0000-4000-8000-000000000013",
-    "dataset": "launch_monthly",
-    "source": "bi\\superset\\charts\\sim_launch_success_rate_table.yaml",
-    "powerbi_visual": "tableEx",
-    "deviation": null
-  },
-  {
-    "dashboard": "simulation-track",
-    "page": "Simulation Track - Weather",
-    "chart": "Max Kp Index by Day (sim)",
-    "chart_uuid": "c1000000-0000-4000-8000-000000000015",
-    "dataset": "weather_impact",
-    "source": "bi\\superset\\charts\\sim_max_kp_by_day.yaml",
-    "powerbi_visual": "clusteredColumnChart",
-    "deviation": null
-  },
-  {
-    "dashboard": "simulation-track",
-    "page": "Simulation Track - Weather",
-    "chart": "Weather Impact Detail (sim)",
-    "chart_uuid": "c1000000-0000-4000-8000-000000000014",
-    "dataset": "weather_impact",
-    "source": "bi\\superset\\charts\\sim_weather_impact_detail.yaml",
-    "powerbi_visual": "tableEx",
-    "deviation": null
-  },
-  {
     "dashboard": "weather",
     "page": "Weather & Climate - Overview",
     "chart": "Mean AQI (PM2.5)",

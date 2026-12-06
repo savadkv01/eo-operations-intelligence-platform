@@ -4,14 +4,14 @@
 # ============================================================================
 PY ?= python
 
-.PHONY: help install test demo topics produce consume validate dags lint
+.PHONY: help install test topics produce replay consume validate
 
 help:
 	@echo "install  - install ingestion dependencies"
 	@echo "test     - run offline unit tests (no infra)"
-	@echo "demo     - run infra-free end-to-end pipeline demo"
 	@echo "topics   - create Kafka topics (needs infra up)"
-	@echo "produce  - run synthetic telemetry producer (needs infra up)"
+	@echo "produce  - fetch live FIRMS detections and publish them (needs infra up)"
+	@echo "replay   - replay recent FIRMS Bronze detections (needs infra up)"
 	@echo "consume  - run raw Bronze writer consumer (needs infra up)"
 	@echo "validate - run validation consumer -> cleaned/DLQ (needs infra up)"
 
@@ -21,14 +21,14 @@ install:
 test:
 	$(PY) -m pytest
 
-demo:
-	$(PY) -m ingestion.scripts.run_local_demo --records 30
-
 topics:
 	$(PY) -m ingestion.scripts.create_topics
 
 produce:
-	$(PY) -m ingestion.streaming.producers.telemetry_producer --max 1000 --rate 50
+	$(PY) -m ingestion.streaming.producers.api_bridge_producer --source firms --mode live
+
+replay:
+	$(PY) -m ingestion.streaming.producers.api_bridge_producer --source firms --mode replay
 
 consume:
 	$(PY) -m ingestion.streaming.consumers.raw_ingest_consumer

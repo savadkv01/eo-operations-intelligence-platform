@@ -23,7 +23,7 @@ flowchart LR
 
 - **Business alerts** = Superset "Alerts" evaluating a SQL condition over a
   certified dataset (new suspicious vessel, wildfire severity spike, new flood-day,
-  corroboration drop, catalog-quality drop, storm-day `sim`).
+  corroboration drop, catalog-quality drop).
 - **Infrastructure alerts** = Prometheus/Alertmanager rules (pipeline failure, SLA
   breach, freshness breach, resource utilization), surfaced on Platform Ops.
 
@@ -45,7 +45,6 @@ flowchart LR
 | Critical | on-call immediate | +15 min → Platform Lead |
 | High | owning team, same shift | +1 h → on-call |
 | Medium | next business day | weekly review |
-| Info (`sim`) | none | — |
 
 ## Alignment
 

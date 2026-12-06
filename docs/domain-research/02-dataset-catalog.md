@@ -4,6 +4,8 @@
 
 This catalog documents 30 real-world open datasets and APIs relevant to the Space Mission Data & AI Platform. Each entry is described with its organization, data type, purpose, sample fields, update frequency, historical depth, local feasibility, and mapping to Phase 1 business problems. All sources are free and openly accessible (some require free registration). The catalog is organized into eight categories aligned with the Phase 2 task structure and prioritizes Earth observation, environmental, orbital, and maritime feeds that directly support the MVP scope.
 
+This is a historical candidate catalog, not an active-source manifest. Orbital, space-weather, and satellite-operations candidates belong to the separate SSA project; the current EO source scope is maintained in [DATA-INVENTORY.md](../../DATA-INVENTORY.md).
+
 ## How to Read This Catalog
 
 - **Type:** API, File download, Streaming, or Bulk dataset.

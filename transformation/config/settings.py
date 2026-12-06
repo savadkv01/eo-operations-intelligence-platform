@@ -70,9 +70,6 @@ class SparkSettings:
 @dataclass(frozen=True)
 class StreamingSettings:
     bootstrap_servers: str = field(default_factory=lambda: _get("KAFKA_BOOTSTRAP", "localhost:9092"))
-    topic_telemetry_cleaned: str = "telemetry.satellite.cleaned"
-    topic_orbit_stream: str = "orbit.position.stream"
-    topic_space_weather: str = "space.weather.events"
     # Watermark / window tuning (Task 5).
     watermark_delay: str = "2 minutes"
     window_duration: str = "1 minute"

@@ -12,7 +12,7 @@ This document presents the full end-to-end system architecture as a single Merma
 ```mermaid
 flowchart LR
     subgraph Sources["1. Data Sources"]
-        Sat["Satellite / telemetry-adjacent feeds"]
+        Fire["FIRMS fire detections"]
         EO["Earth observation imagery"]
         AIS["AIS / maritime data"]
         Weather["Weather & alerts"]

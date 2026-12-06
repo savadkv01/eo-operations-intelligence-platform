@@ -56,7 +56,7 @@ echo "==> [3b/5] Applying pipeline run-logging tables (metadata schema, idempote
 docker compose "${STORAGE_CTX[@]}" exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" postgres \
   psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
   < "$INFRA_DIR/configs/postgres/init/02-pipeline-run-logging.sql"
-echo "    run-logging tables ready (master_run, batch_run, streaming_run, {ingestion,transformation,serving,bi}_run[_detail])"
+echo "    run-logging and watermark tables ready"
 
 echo "==> [4/5] Creating MinIO buckets (one-off minio/mc client on data-net)"
 docker run --rm --network space-data-net \

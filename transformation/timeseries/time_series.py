@@ -1,6 +1,6 @@
 """Time-series processing primitives (Task 11).
 
-Window alignment, resampling, and gap handling used by the telemetry Silver/Gold
+Window alignment, resampling, and gap handling used by Silver/Gold
 transforms and feature engineering. Dependency-free so it runs offline; the
 Spark jobs apply the same semantics with windowed aggregations.
 """

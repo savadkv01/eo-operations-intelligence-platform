@@ -114,19 +114,6 @@
         },
         {
           "location": {
-            "x": 2285.8334003696345,
-            "y": 879.86783246835421
-          },
-          "nodeIndex": "launch_monthly",
-          "nodeLineageTag": "357ed9f1-3735-415e-b7d3-42e285c4aa2d",
-          "size": {
-            "height": 296,
-            "width": 234
-          },
-          "zIndex": 0
-        },
-        {
-          "location": {
             "x": 1351.7086366304216,
             "y": 360.70778153890546
           },
@@ -147,19 +134,6 @@
           "nodeLineageTag": "b569786a-efb8-44cd-a715-c834853dc00a",
           "size": {
             "height": 152,
-            "width": 234
-          },
-          "zIndex": 0
-        },
-        {
-          "location": {
-            "x": 1483.8334003696348,
-            "y": 714.355186530242
-          },
-          "nodeIndex": "sat_health",
-          "nodeLineageTag": "53fa5493-1d95-49f2-8fbf-e8024f087c66",
-          "size": {
-            "height": 300,
             "width": 234
           },
           "zIndex": 0
@@ -197,19 +171,6 @@
           },
           "nodeIndex": "vessel_activity",
           "nodeLineageTag": "ca190efd-3159-4c20-b806-b84cda758c61",
-          "size": {
-            "height": 300,
-            "width": 234
-          },
-          "zIndex": 0
-        },
-        {
-          "location": {
-            "x": 1207.0714353643048,
-            "y": 1421.6284845381638
-          },
-          "nodeIndex": "weather_impact",
-          "nodeLineageTag": "c90254c6-fe26-4da0-b1f5-15da8bb3e9a6",
           "size": {
             "height": 300,
             "width": 234

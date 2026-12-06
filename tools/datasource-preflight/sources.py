@@ -66,47 +66,6 @@ def check_nasa_power(session: requests.Session) -> CheckResult:
     return result
 
 
-def check_noaa_swpc(session: requests.Session) -> CheckResult:
-    """NOAA SWPC planetary K-index — anonymous space weather feed."""
-    result = CheckResult("NOAA SWPC (Kp)", "Space Weather", "Anonymous")
-    url = "https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json"
-    try:
-        resp = session.get(url, timeout=DEFAULT_TIMEOUT)
-    except requests.RequestException as exc:
-        return _net_fail(result, exc)
-
-    if resp.status_code == 200 and isinstance(resp.json(), list):
-        rows = resp.json()
-        result.sample_path = save_json_sample("noaa_swpc_kp.json", rows[:5])
-        result.status = PASS
-        result.message = f"{len(rows)} Kp rows retrieved"
-    else:
-        result.status = FAIL
-        result.message = f"unexpected response (HTTP {resp.status_code})"
-    return result
-
-
-def check_celestrak(session: requests.Session) -> CheckResult:
-    """CelesTrak GP/TLE — anonymous orbital catalog (ingestion phase)."""
-    result = CheckResult("CelesTrak (TLE)", "Orbital", "Anonymous")
-    url = "https://celestrak.org/NORAD/elements/gp.php"
-    params = {"GROUP": "stations", "FORMAT": "tle"}
-    try:
-        resp = session.get(url, params=params, timeout=DEFAULT_TIMEOUT)
-    except requests.RequestException as exc:
-        return _net_fail(result, exc)
-
-    text = resp.text.strip()
-    if resp.status_code == 200 and text and "1 " in text and "2 " in text:
-        result.sample_path = save_sample("celestrak_stations.tle", text)
-        result.status = PASS
-        result.message = f"{len(text.splitlines())} TLE lines retrieved"
-    else:
-        result.status = FAIL
-        result.message = f"no TLE data returned (HTTP {resp.status_code})"
-    return result
-
-
 def check_copernicus_ems(session: requests.Session) -> CheckResult:
     """Copernicus EMS rapid-mapping portal — anonymous reachability (UC-16/27).
 
@@ -685,8 +644,6 @@ ALL_CHECKS = [
     check_copernicus_ems,
     check_gfw,
     check_nasa_apod,
-    check_noaa_swpc,
-    check_celestrak,
     check_openaq,
     check_tropomi,
     check_modis_aod,

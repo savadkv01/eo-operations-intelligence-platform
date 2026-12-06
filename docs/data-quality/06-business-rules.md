@@ -23,15 +23,10 @@
 
 ---
 
-## 2. Simulation-track business rules
+## 2. Transferred simulation-track rules
 
-| ID | Rule | Rationale | Layer |
-|----|------|-----------|-------|
-| BR-S1 | A satellite belongs to exactly one mission | Prevent double-counting health | Gold |
-| BR-S2 | Orbit timestamps per satellite increase chronologically | Detect clock skew / out-of-order | Silver |
-| BR-S3 | Launch date cannot occur after mission completion | Temporal impossibility | Silver |
-| BR-S4 | Sensor values stay within engineering limits (e.g. battery voltage) | Physical plausibility | Silver |
-| BR-S5 | Every space-weather event has a valid timestamp; `geomagnetic_storm ⇔ kp ≥ 5` | Consistency of derived flag | Silver |
+The former launch, spacecraft-sensor, and space-weather rules were transferred
+with the SSA project and are not active EO quality gates.
 
 ---
 

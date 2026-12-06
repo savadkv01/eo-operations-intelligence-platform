@@ -2,7 +2,12 @@
 
 > **Phase 6 - Data Modeling** · Document 05 of 18
 
-## 1. Satellite Operations Analytics
+> Satellite, launch, and space-weather star schemas in sections 1–3 were
+> transferred to the separate SSA project. They are retained here as historical
+> design evidence, not as active schemas for this repository; see
+> [ADR-13](17-adr.md#adr-13).
+
+## 1. Satellite Operations Analytics — Transferred to SSA
 
 Fact `fact_sat_health` — grain: 1 row per satellite per day. Keys: `sat_key`, `date_key`, `mission_key`. Measures: health_score, anomaly_count, uptime_pct.
 
@@ -14,7 +19,7 @@ erDiagram
     fact_sat_health }o--|| dim_sensor : sensor_key
 ```
 
-## 2. Launch Analytics
+## 2. Launch Analytics — Transferred to SSA
 
 Fact `fact_launch` — grain: 1 row per launch. Keys: `launch_key`, `date_key`, `provider_key`, `sat_key`. Measures: success_flag, delay_min, payload_mass.
 
@@ -26,7 +31,7 @@ erDiagram
     fact_launch }o--|| dim_mission : mission_key
 ```
 
-## 3. Space Weather Impact
+## 3. Space Weather Impact — Transferred to SSA
 
 Fact `fact_weather_impact` — grain: 1 row per satellite per storm window. Keys: `sat_key`, `storm_key`, `date_key`. Measures: kp_max, anomaly_delta, exposure_hr.
 

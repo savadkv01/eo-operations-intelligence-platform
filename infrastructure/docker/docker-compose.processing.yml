@@ -62,11 +62,11 @@ services:
     networks:
       - compute-net
       - data-net
-      - stream-net   # reach Kafka (telemetry.satellite.cleaned) for streaming
-    # Runs Spark batch + dbt in local[*] mode inside this container; needs more
-    # head-room than a bare master (driver.memory 1g from spark-defaults).
-    mem_limit: 2g
-    mem_reservation: 1g
+      - stream-net   # reach Kafka (eo.fire.detections.cleaned) for streaming
+    # Runs Spark batch + dbt in local[*] mode inside this container; leave
+    # headroom for the driver heap and Python-side Gold aggregation.
+    mem_limit: 4g
+    mem_reservation: 2g
     cpus: 2.0
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080"]

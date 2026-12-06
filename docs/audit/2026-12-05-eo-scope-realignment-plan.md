@@ -4,9 +4,9 @@
 |---|---|
 | Plan date | 2026-12-05 |
 | Type | Workspace cleanup, scope realignment, and documentation update plan |
-| Baseline commit | `1bb87ae` + uncommitted edits (`docs/audit/`, `docs/source-data-analysis/17-*.md`, `docs/source-data-analysis/README.md`) |
+| Baseline commit | `428b88f` (`pre-eo-realignment`, clean worktree before cleanup) |
 | Target scope | **Earth Observation Operations Intelligence and data-engineering platform** |
-| Status | Proposed — no code or documentation outside this file has been changed |
+| Status | In progress — WS-0/WS-7 complete; WS-1 code/history handover complete (runtime archive pending); WS-2 L1–L3 complete; WS-5 documentation realignment underway |
 | Related | [2026-11-21 implementation audit](./2026-11-21-platform-implementation-audit.md) |
 
 ---
@@ -144,11 +144,28 @@ flowchart LR
 
 | Step | Action | Evidence produced |
 |---|---|---|
-| 0.1 | Commit or deliberately discard the pending edits (`docs/audit/`, `17-data-gap-remediation-implementation-plan.md`, `source-data-analysis/README.md`). The prior audit flagged the 17-* edits as needing a decision. | Clean `git status` |
-| 0.2 | Tag the pre-change state: `pre-eo-realignment`. This tag is also the SSA extraction source. | Annotated tag |
-| 0.3 | Create branch `chore/eo-scope-realignment`. | Branch |
+| 0.1 | Confirm a clean worktree before changes. The proposed pending edits were not present in the current checkout. | Clean `git status` at `428b88f` |
+| 0.2 | Verify the pre-change tag `pre-eo-realignment`; use it as the SSA extraction source. | Existing annotated tag at `428b88f` |
+| 0.3 | Create branch `chore/eo-scope-realignment`. | Created from `main` at `428b88f` |
 | 0.4 | Run and record baseline tests per module: `ingestion`, `transformation`, `serving` (pytest + `dbt build`), `pipelines`, `feature_store` (unit), `bi/powerbi`. | Pass/fail counts per module (the 2026-11-21 audit recorded 1 failing Power BI test — record, don't fix here) |
-| 0.5 | Record a residual-reference baseline: count of files matching the non-EO term list in §11 (currently ~280 files, excluding `.venv`, `dbt_packages`, `target`, `logs`). | Number to drive to the allowlist |
+| 0.5 | Record a residual-reference baseline: count of files matching the non-EO term list in §11, excluding `.venv`, `dbt_packages`, `target`, `logs`, and `validation`. | 260 files |
+
+### 4.1 Baseline results (2026-12-05)
+
+| Module / check | Result |
+|---|---|
+| `ingestion` pytest | 80 passed |
+| `transformation` pytest | 177 passed |
+| `transformation` dbt build | Blocked: configured DuckDB path resolves to a duplicated `transformation\dbt\transformation\dbt\space.duckdb` path |
+| `serving` pytest | 49 passed |
+| `serving` dbt build | Blocked: configured DuckDB path resolves to a duplicated `serving\dbt\serving\dbt\serving.duckdb` path |
+| `pipelines` pytest | 19 passed |
+| `feature_store` pytest | Blocked at collection: the available environment lacks `pandas`, `feast`, and `psycopg` |
+| `bi/powerbi` pytest | 13 passed, 1 failed (`test_all_checked_in_metrics_and_chart_types_translate`); retain as a pre-existing failure per the prior audit |
+
+The local Python environments were created for the former `space-data-ai-platform` path.
+WS-7's 13 named top-level placeholders were confirmed to contain no files and removed
+locally; they were untracked and ignored, so this cleanup creates no tracked-file diff.
 
 ---
 
@@ -175,13 +192,22 @@ flowchart LR
 | Docs | `docs/source-data-analysis/source-guides/08-noaa-swpc-kp-index.md`, `09-celestrak-orbital-elements.md`, `13-simulation-sources.md`, `docs/ingestion/06-simulation.md` |
 | Prompts | `.github/prompts/26-space-galactic-3d-analytics.prompt.md` |
 
-Functions embedded in shared EO files (e.g. `gold_satellite_health` in `silver_to_gold.py`, `serve_sat_health` in `serving_marts.py`) cannot be extracted by path. Record their names and the tag in a `HANDOVER.md` in the SSA repository so they can be re-created from `pre-eo-realignment`.
+Functions embedded in shared EO files (e.g. `gold_satellite_health` in `silver_to_gold.py`, `serve_satellite_health` in `serving_marts.py`) cannot be extracted by path. Record their names and the tag in a `HANDOVER.md` in the SSA repository so they can be re-created from `pre-eo-realignment`.
 
 ### 5.3 Data archive
 
 CelesTrak serves only current element sets; landed Bronze history cannot be re-downloaded.
 Before WS-4 deletes it, export `s3://bronze/CELESTRAK/` and `s3://bronze/SWPC/` to a local
 archive and hand it to the SSA project. Do not commit the archive to Git.
+
+**Execution record (2026-12-05):** The existing local SSA workspace was confirmed as the
+handover destination and initialized on `main` with the filtered history. The fresh-clone
+extraction transferred 50 tracked paths and preserved 10 relevant commits; the filtered
+tip is `ddbbdd5e114ea57e6a1ceef18d7feddd166acc71`. The target `HANDOVER.md` records
+shared-file symbols that cannot be extracted by path. No original source assets were
+deleted and no GitHub remote or new commit was created. The Bronze archive remains
+pending because the Docker Desktop engine was unavailable; do not delete the source data
+until that archive is verified.
 
 ---
 
@@ -202,7 +228,7 @@ Remove **consumers before producers** so no layer references a missing upstream 
 
 | File | Action |
 |---|---|
-| `serving/marts/serving_marts.py` | Remove `serve_sat_health`, `launch_monthly_availability`, `serve_launch_monthly`, `serve_weather_impact` |
+| `serving/marts/serving_marts.py` | Remove `serve_satellite_health`, `launch_monthly_availability`, `serve_launch_monthly`, `serve_weather_impact` |
 | `serving/marts/semantic.py` | Remove sim metrics from `METRICS` |
 | `serving/dbt/models/staging/_gold_sources.yml` | Remove `fact_sat_health`, `kpi_launch_monthly`, `fact_weather_impact` sources |
 | `serving/tests/test_serving_marts.py` | Remove the matching tests only |
@@ -250,6 +276,18 @@ Remove **consumers before producers** so no layer references a missing upstream 
 | `ingestion/tests/test_api_connectors.py`, `test_validators.py` | Remove SWPC/CelesTrak/telemetry cases only |
 | `tools/datasource-preflight/sources.py`, `README.md` | Remove SWPC and CelesTrak checks |
 | `infrastructure/docker/docker-compose.processing.yml`, `docker-compose.observability.yml`, `configs/postgres/init/02-pipeline-run-logging.sql` | Remove sim-specific env vars/comments; keep run-logging tables (historical rows stay valid) |
+
+**Execution record — WS-2 L1–L3:** Removed the BI simulation-track assets and
+serving/Feast consumers, repointed the Feast integration fixture to the restricted
+scene-catalog view, removed the unused feature demo-seed path, and updated the
+related serving/BI catalogs. Power BI was regenerated from current Superset assets:
+6 dashboards, 41 charts, 43 placements, 13 datasets, and 13 report pages including
+DataStatus. The generator's existing flood-rate translation gap was fixed with
+SQL NULL semantics preserved so regeneration could complete. Serving, feature-store,
+and Power BI tests pass; 2 database-backed Feast integration tests are skipped
+without configured PostgreSQL. The offline Power BI validator passes. WS-2 L4–L6
+and WS-3 remain pending; WS-4 runtime cleanup remains blocked until its archive
+prerequisite is met.
 
 ---
 
@@ -337,6 +375,17 @@ Code removal does not remove deployed state. Each item below must be cleaned exp
 | **Phase prompts** | `26-space-galactic-3d-analytics.prompt.md` | Removed (handed over) |
 | **Historical** | `docs/validation/*`, `docs/audit/2026-11-21-*` | Add banner: "Pre-realignment evidence (2026-12-05). Simulation/SSA items referenced here moved to the SSA project." |
 
+### 9.3 Progress
+
+- Business, architecture, infrastructure, data-modeling, ingestion,
+  transformation, data-quality, feature-store, and BI documentation has been
+  realigned in stages; transferred SSA material remains identified as transferred.
+- The current pass removed residual active simulation claims from BI governance,
+  transformation guidance, and data-quality rules, and added BI-08 to supersede
+  the former simulation-dashboard decision.
+- WS-5 remains in progress pending the full planned-document and link/reference
+  validation pass. Runtime archive verification is tracked separately under WS-4.
+
 ---
 
 ## 10. WS-6 — Rename and Rebrand
@@ -356,7 +405,7 @@ Code removal does not remove deployed state. Each item below must be cleaned exp
 
 | Item | Action |
 |---|---|
-| Empty top-level folders (13 listed in §2.1) | Delete locally (they hold no tracked files). Recreate them only when a phase actually adds content; note the confusing `feature-store/` vs `feature_store/` pair. |
+| Empty top-level folders (13 listed in §2.1) | **Complete locally (2026-12-05):** removed; they held no files. Recreate only when a phase actually adds content; note the confusing `feature-store/` vs `feature_store/` pair. |
 | `secrets/`, `.bronze_seed/` | Leave in place; both are git-ignored |
 | Residual-reference allowlist | Create the check below and record its allowlist (historical docs, the supersession ADR, disposition tables, this plan) |
 
@@ -430,7 +479,7 @@ Get-ChildItem -Recurse -File -Include *.py,*.md,*.yml,*.yaml,*.sql,*.json |
 
 ## 16. Assumptions
 
-- The SSA repository does not exist yet; WS-1 creates it from tag `pre-eo-realignment`.
+- The existing local SSA workspace is the confirmed history-preserving handover destination; its filtered repository has no remote configured yet.
 - `git filter-repo` is available, or will be installed, on the machine performing the extraction.
 - The existing FIRMS connector can be reused unchanged by the bridge producer; exact module/function names are confirmed during WS-3.
 - Exact MinIO prefixes for simulation entities are confirmed by listing buckets before deletion.

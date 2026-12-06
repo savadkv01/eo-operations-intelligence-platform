@@ -9,7 +9,6 @@ Engineering design for the ingestion layer. Implementation lives in [`ingestion/
 | 03 | [Batch Design (Airflow)](03-batch-design.md) |
 | 04 | [API Ingestion](04-api-ingestion.md) |
 | 05 | [File Ingestion](05-file-ingestion.md) |
-| 06 | [Simulation](06-simulation.md) |
 | 07 | [Landing Zone](07-landing-zone.md) |
 | 08 | [Schema Strategy](08-schema-strategy.md) |
 | 09 | [Data Quality](09-data-quality.md) |

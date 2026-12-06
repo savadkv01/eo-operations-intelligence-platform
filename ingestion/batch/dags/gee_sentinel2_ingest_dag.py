@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 try:
     from airflow import DAG
@@ -18,31 +18,52 @@ from ingestion.api.gee_sentinel2 import (
 from ingestion.batch.dags._defaults import DEFAULT_ARGS
 from ingestion.batch.ingest_task import run_connector_to_bronze
 from ingestion.config.settings import settings
+from pipelines.common.watermarks import record_successful_window, resolve_dag_window
 
 
-def _recent_range() -> str:
-    today = datetime.now(timezone.utc).date()
-    start = today - timedelta(days=14)
-    end = today - timedelta(days=1)
-    return f"{start.isoformat()}T00:00:00Z/{end.isoformat()}T23:59:59Z"
-
-
-def _ingest_scenes(**_) -> dict:
-    return run_connector_to_bronze(
+def _ingest_scenes(**context) -> dict:
+    unit_name = "SENTINELHUB:SCENES"
+    window = resolve_dag_window(
+        "ingestion", unit_name, initial_days=14, overlap_days=14, end_lag_days=1,
+        context=context,
+    )
+    scene_limit = min(1000, max(20, ((window.end - window.start).days + 1) * 2))
+    result = run_connector_to_bronze(
         GeeSentinel2SceneConnector(),
         bbox=settings.climate.bbox("AOI-DXB"),
-        datetime_range=_recent_range(),
-        limit=20,
+        datetime_range=(
+            f"{window.start.isoformat()}T00:00:00Z/{window.end.isoformat()}T23:59:59Z"
+        ),
+        limit=scene_limit,
     )
+    if result.get("coverage") != "capped":
+        record_successful_window(
+            "ingestion", unit_name, window.start, window.end, run_id=context.get("run_id"),
+        )
+    return {**result, "window_start": window.start.isoformat(),
+            "window_end": window.end.isoformat()}
 
 
-def _ingest_index(index: str, **_) -> dict:
-    return run_connector_to_bronze(
+def _ingest_index(index: str, **context) -> dict:
+    unit_name = f"SENTINELHUB_STATS:{index.upper()}:AOI-DXB"
+    window = resolve_dag_window(
+        "ingestion", unit_name, initial_days=14, overlap_days=14, end_lag_days=1,
+        context=context,
+    )
+    result = run_connector_to_bronze(
         GeeSentinel2IndexConnector(),
         index=index,
         bbox=settings.climate.bbox("AOI-DXB"),
-        datetime_range=_recent_range(),
+        datetime_range=(
+            f"{window.start.isoformat()}T00:00:00Z/{window.end.isoformat()}T23:59:59Z"
+        ),
     )
+    if result.get("coverage") != "capped":
+        record_successful_window(
+            "ingestion", unit_name, window.start, window.end, run_id=context.get("run_id"),
+        )
+    return {**result, "window_start": window.start.isoformat(),
+            "window_end": window.end.isoformat()}
 
 
 if DAG is not None:
@@ -51,7 +72,7 @@ if DAG is not None:
         description="Sentinel-2 scene metadata and indices via Google Earth Engine",
         default_args=DEFAULT_ARGS,
         start_date=datetime(2024, 1, 1),
-        schedule="@daily",
+        schedule=None,
         catchup=False,
         is_paused_upon_creation=False,
         tags=["ingestion", "earth-observation", "sentinel-2", "earth-engine"],

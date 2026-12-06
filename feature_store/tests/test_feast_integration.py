@@ -19,7 +19,7 @@ if str(REPO_PATH) not in sys.path:
     sys.path.insert(0, str(REPO_PATH))
 
 from entities import ENTITIES  # noqa: E402
-from feature_views import FEATURE_SERVICES, FEATURE_VIEWS, satellite_health_daily  # noqa: E402
+from feature_views import FEATURE_SERVICES, FEATURE_VIEWS, scene_catalog_metadata  # noqa: E402
 from feast import FeatureStore  # noqa: E402
 
 
@@ -38,7 +38,7 @@ def test_postgres_offline_point_in_time_and_online_materialization():
     store = FeatureStore(repo_path=str(REPO_PATH))
     store.apply([*ENTITIES, *FEATURE_VIEWS, *FEATURE_SERVICES])
 
-    key = f"TEST-SAT-{uuid4().hex[:12]}"
+    key = f"TEST-SCENE-{uuid4().hex[:12]}"
     first = datetime(2026, 6, 1, tzinfo=timezone.utc)
     second = datetime(2026, 6, 2, tzinfo=timezone.utc)
     rows = [
@@ -47,13 +47,11 @@ def test_postgres_offline_point_in_time_and_online_materialization():
             first,
             first + timedelta(hours=1),
             "2026-06-01",
-            20,
-            2,
-            0.1,
-            0.9,
-            0.2,
+            12.5,
+            0.95,
+            True,
             "synthetic_test",
-            "demo_only",
+            "restricted",
             "feature_store/tests/test_feast_integration.py",
         ),
         (
@@ -61,13 +59,11 @@ def test_postgres_offline_point_in_time_and_online_materialization():
             second,
             second + timedelta(hours=1),
             "2026-06-02",
-            20,
-            6,
-            0.3,
-            0.7,
-            0.8,
+            35.4,
+            0.9,
+            True,
             "synthetic_test",
-            "demo_only",
+            "restricted",
             "feature_store/tests/test_feast_integration.py",
         ),
     ]
@@ -75,19 +71,17 @@ def test_postgres_offline_point_in_time_and_online_materialization():
         with connection.cursor() as cursor:
             cursor.executemany(
                 """
-            INSERT INTO feast.source_satellite_health (
-                sat_key, event_timestamp, created_timestamp, feature_date, samples,
-                anomaly_samples, anomaly_density, health_score,
-                battery_voltage_drift, data_nature, readiness_status, source_reference
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT (sat_key, event_timestamp) DO UPDATE SET
+            INSERT INTO feast.source_scene_catalog (
+                scene_key, event_timestamp, created_timestamp, feature_date,
+                cloud_cover, completeness_score, is_searchable, data_nature,
+                readiness_status, source_reference
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (scene_key, event_timestamp) DO UPDATE SET
                 created_timestamp = EXCLUDED.created_timestamp,
                 feature_date = EXCLUDED.feature_date,
-                samples = EXCLUDED.samples,
-                anomaly_samples = EXCLUDED.anomaly_samples,
-                anomaly_density = EXCLUDED.anomaly_density,
-                health_score = EXCLUDED.health_score,
-                battery_voltage_drift = EXCLUDED.battery_voltage_drift,
+                cloud_cover = EXCLUDED.cloud_cover,
+                completeness_score = EXCLUDED.completeness_score,
+                is_searchable = EXCLUDED.is_searchable,
                 data_nature = EXCLUDED.data_nature,
                 readiness_status = EXCLUDED.readiness_status,
                 source_reference = EXCLUDED.source_reference
@@ -99,17 +93,17 @@ def test_postgres_offline_point_in_time_and_online_materialization():
         store.materialize(
             start_date=first,
             end_date=second + timedelta(days=1),
-            feature_views=[satellite_health_daily.name],
+            feature_views=[scene_catalog_metadata.name],
         )
         entity_frame = pd.DataFrame(
             [
                 {
-                    "sat_key": key,
+                    "scene_key": key,
                     "event_timestamp": first + timedelta(hours=12),
                     "label": 0,
                 },
                 {
-                    "sat_key": key,
+                    "scene_key": key,
                     "event_timestamp": second + timedelta(hours=12),
                     "label": 1,
                 },
@@ -117,33 +111,33 @@ def test_postgres_offline_point_in_time_and_online_materialization():
         )
         historical = store.get_historical_features(
             entity_df=entity_frame,
-            features=["satellite_health_daily:health_score"],
+            features=["scene_catalog_metadata:cloud_cover"],
         ).to_df()
-        health_column = next(
-            column for column in historical.columns if column.endswith("health_score")
+        cloud_cover_column = next(
+            column for column in historical.columns if column.endswith("cloud_cover")
         )
-        assert historical[health_column].tolist() == [0.9, 0.7]
+        assert historical[cloud_cover_column].tolist() == [12.5, 35.4]
 
         online = store.get_online_features(
-            features=["satellite_health_daily:health_score"],
-            entity_rows=[{"sat_key": key}],
+            features=["scene_catalog_metadata:cloud_cover"],
+            entity_rows=[{"scene_key": key}],
         ).to_dict()
         health_key = next(
-            name for name in online if name.endswith("health_score")
+            name for name in online if name.endswith("cloud_cover")
         )
-        assert online[health_key] == pytest.approx([0.7], abs=1e-6)
+        assert online[health_key] == pytest.approx([35.4], abs=1e-6)
     finally:
         with connect() as connection:
             connection.execute(
                 """
-                DELETE FROM feast.source_satellite_health
-                WHERE sat_key = %s AND source_reference = %s
+                DELETE FROM feast.source_scene_catalog
+                WHERE scene_key = %s AND source_reference = %s
                 """,
                 (key, "feature_store/tests/test_feast_integration.py"),
             )
             connection.execute(
                 """
-                DELETE FROM feast.space_mission_features_satellite_health_daily
-                WHERE POSITION(convert_to('TEST-SAT-', 'UTF8') IN entity_key) > 0
+                DELETE FROM feast.space_mission_features_scene_catalog_metadata
+                WHERE POSITION(convert_to('TEST-SCENE-', 'UTF8') IN entity_key) > 0
                 """
             )

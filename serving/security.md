@@ -28,7 +28,6 @@ focuses here.
 | Public | read to anonymous scope |
 | Internal | read to authenticated staff roles |
 | Sensitive | read to named role only (`ops_maritime`) |
-| Demo (sim) | read to `demo` scope, responses labelled synthetic |
 
 ## API Security
 

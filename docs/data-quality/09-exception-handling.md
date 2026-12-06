@@ -71,7 +71,7 @@ flowchart TD
 | Incident | Retry | Quarantine | Alert | Recovery |
 |----------|:-----:|:----------:|:-----:|----------|
 | Corrupt file (INC-05) | — | ✅ | ✅ | re-fetch / reprocess |
-| Invalid telemetry/record | — | ✅ | ✅ | replay after fix |
+| Invalid source record | — | ✅ | ✅ | replay after fix |
 | API failure (INC-02) | ✅ | — | ✅ | resume + backfill |
 | Missing partition (INC-06) | — | — | ✅ | backfill from Bronze |
 | Schema evolution (INC-03) | — | ✅ | ✅ | remap + re-certify |

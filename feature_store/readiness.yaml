@@ -1,41 +1,6 @@
 as_of: "2026-11-21"
 source_plan: ../docs/source-data-analysis/15-data-analysis-readiness-implementation-plan.md
 features:
-  - view: satellite_health_daily
-    status: demo_only
-    source: synthetic Silver telemetry / Gold satellite-health mart
-    blocker: "Synthetic mission records are pipeline-demonstrator data, not operational observations."
-    work_package: "WP0; synthetic-data constraint"
-    use: pipeline_validation
-    max_age_hours: 48
-  - view: mission_operations
-    status: blocked
-    source: mission operational Gold product not established
-    blocker: "WP0 live-versus-designed inventory is not complete; no reviewed mission feature source is identified."
-    work_package: WP0
-    use: not_available
-    max_age_hours: 48
-  - view: orbit_stability
-    status: blocked
-    source: Silver orbit
-    blocker: "WP0 must establish the live Gold source, provenance, coverage, and intended grain before an orbit feature is exposed."
-    work_package: WP0
-    use: not_available
-    max_age_hours: 48
-  - view: launch_performance_monthly
-    status: blocked
-    source: Gold kpi_launch_monthly
-    blocker: "WP0 live-versus-designed coverage and freshness evidence are not established for launch data."
-    work_package: WP0
-    use: not_available
-    max_age_hours: 744
-  - view: space_weather_daily
-    status: blocked
-    source: Gold fact_weather_impact
-    blocker: "WP0 must verify source nature and lineage; the combined mart also contains synthetic telemetry-derived measures."
-    work_package: WP0
-    use: not_available
-    max_age_hours: 48
   - view: wildfire_aoi_daily
     status: restricted
     source: Phase 11 serving_wildfire_daily (reporting AOIs, dense daily calendar)

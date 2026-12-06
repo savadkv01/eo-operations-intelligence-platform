@@ -65,3 +65,17 @@ serving ADRs in [../../serving/adr.md](../../serving/adr.md).
 - **Alternatives:** Manual UI recreation, DB backup/restore.
 - **Consequences:** Git-reviewable BI, reproducible from cold start; requires an
   export/import discipline (documented in the superset README).
+
+## ADR-BI-08 — Transfer Simulation Dashboards to the SSA Project
+
+- **Status:** Accepted (2026-12-05); supersedes the dashboard-scope portion of
+  ADR-BI-06 without rewriting its historical decision.
+- **Context:** The EO repository no longer contains spacecraft health, launch,
+  or space-weather serving products.
+- **Decision:** Keep only dashboards backed by active EO, maritime,
+  environmental, and platform-operations products. Transfer simulation
+  dashboards and associated datasets to the separate SSA project.
+- **Alternatives:** Retain demo dashboards against deleted products (broken
+  assets); remove their history without handover (loss of provenance).
+- **Consequences:** No `demo` role or simulation dashboards are needed in this
+  repository.

@@ -19,26 +19,24 @@ refresh job.
 | Public | shareable externally | `mv_kpi_platform_daily` (aggregated), `serving_scene_catalog` (metadata) | anonymous read scope |
 | Internal | staff only | `serving_wildfire_daily`, `serving_flood_daily`, `serving_aoi_validation` | authenticated role |
 | Sensitive | restricted | `serving_vessel_activity` (maritime/defence-adjacent) | `ops_maritime` only |
-| Demo | synthetic (sim) | satellite/launch/weather products | `demo` scope, labelled synthetic |
 
 ## RBAC Model
 
 ```mermaid
 flowchart LR
-    U["User / service account"] --> R["Role (exec/ops_eo/ops_maritime/steward/ai/demo)"]
+    U["User / service account"] --> R["Role (exec/ops_eo/ops_maritime/steward/ai)"]
     R --> P["Dataset permissions (read)"]
     P --> D["Serving datasets (classified)"]
 ```
 
-| Role | Public | Internal EO | Maritime (sensitive) | Catalog | Sim (demo) |
-| --- | --- | --- | --- | --- | --- |
-| `exec` | ✅ | ✅ | ✅ | ✅ | — |
-| `ops_eo` | ✅ | ✅ | — | ✅ | — |
-| `ops_maritime` | ✅ | — | ✅ | — | — |
-| `steward` | ✅ | — | — | ✅ | — |
-| `ai` (svc) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `demo` | ✅ | — | — | — | ✅ |
-| anonymous | ✅ | — | — | — | — |
+| Role | Public | Internal EO | Maritime (sensitive) | Catalog |
+| --- | --- | --- | --- | --- |
+| `exec` | ✅ | ✅ | ✅ | ✅ |
+| `ops_eo` | ✅ | ✅ | — | ✅ |
+| `ops_maritime` | ✅ | — | ✅ | — |
+| `steward` | ✅ | — | — | ✅ |
+| `ai` (svc) | ✅ | ✅ | ✅ | ✅ |
+| anonymous | ✅ | — | — | — |
 
 ## Read-Only Guarantee
 

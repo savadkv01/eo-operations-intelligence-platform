@@ -4,7 +4,7 @@
   "displayName": "Climate Indicators - Vegetation & Land",
   "displayOption": "FitToWidth",
   "width": 1280,
-  "height": 768,
+  "height": 768.0,
   "filterConfig": {
     "filters": [
       {
@@ -48,7 +48,7 @@
                       },
                       "Right": {
                         "Literal": {
-                          "Value": "datetime'2026-08-03T00:00:00'"
+                          "Value": "datetime'2026-09-07T00:00:00'"
                         }
                       }
                     }
@@ -68,7 +68,7 @@
                       },
                       "Right": {
                         "Literal": {
-                          "Value": "datetime'2026-11-01T00:00:00'"
+                          "Value": "datetime'2026-12-06T00:00:00'"
                         }
                       }
                     }

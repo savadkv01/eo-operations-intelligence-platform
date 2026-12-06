@@ -12,7 +12,7 @@ Define ingestion-time validation rules, where they run, and how failures are han
 | --- | --- | --- |
 | Schema | required fields, types, ranges | `validators.validate_record` + `schemas` |
 | Null checks | required values non-null | `FieldSpec.required` |
-| Range validation | numeric bounds (e.g. Kp 0–9, alt) | `FieldSpec.validator` |
+| Range validation | numeric and geographic bounds | `FieldSpec.validator` |
 | Duplicate detection | checksum seen-in-window | `DuplicateTracker` |
 | Timestamp validation | ISO-8601 parseable, not absurdly future/old | `_check_timestamp` |
 | Geospatial | lat ∈ [-90,90], lon ∈ [-180,180] | `_check_geo` |
@@ -33,7 +33,7 @@ Validation runs **after** durable Bronze landing and **before** promotion to `cl
 
 | Outcome | Action |
 | --- | --- |
-| valid | emit to `telemetry.satellite.cleaned` |
+| valid | emit to `eo.fire.detections.cleaned` |
 | invalid | `Quarantine.send` → DLQ topic + `staging/quarantine/...` with failing rule reasons |
 | duplicate | dropped from cleaned stream, logged (already landed once) |
 

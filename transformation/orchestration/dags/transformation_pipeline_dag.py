@@ -1,11 +1,11 @@
-"""Airflow DAG: medallion batch transformation pipeline (Task 6).
+"""Airflow DAG: on-demand medallion batch transformation pipeline (Task 6).
 
 Dependency chain (see docs/transformation/06-batch-processing.md):
 
-    silver_{telemetry,orbit,space_weather,fire,vessel,scene,index}
+    silver_{fire,vessel,scene,index}
         (Spark Bronze->Silver, S3A->MinIO)
         -> gold_lakehouse   (Spark Silver->Gold marts -> s3://gold, serving source)
-        -> gold_dbt         (dbt-duckdb sim-track demonstrator warehouse)
+        -> gold_dbt         (dbt-duckdb climate demonstrator warehouse)
 
 The heavy engine (Spark + dbt) runs INSIDE the hardened ``spark-master``
 container — which already carries the code mount, cached Ivy jars and the
@@ -40,11 +40,8 @@ DEFAULT_ARGS = {
     "depends_on_past": False,
 }
 
-# Entity -> Bronze->Silver Spark job. Simulation-track entities (telemetry,
-# orbit, space_weather) plus MVP Earth-observation entities (fire, vessel,
-# scene, index). An absent Bronze source is skipped inside run_spark.
+# Earth-observation entities. An absent Bronze source is skipped inside run_spark.
 SILVER_ENTITIES = [
-    "telemetry", "orbit", "space_weather",
     "fire", "vessel", "scene", "index",
 ]
 
@@ -84,8 +81,8 @@ def build_dag() -> "DAG | None":
 
     dag = DAG(
         dag_id="transformation_medallion_batch",
-        description="Bronze->Silver (Spark) -> Gold (dbt) daily transformation",
-        schedule_interval="0 1 * * *",  # daily at 01:00 UTC
+        description="Bronze->Silver (Spark) -> Gold (dbt) batch transformation",
+        schedule=None,
         start_date=datetime(2026, 1, 1),
         catchup=False,
         max_active_runs=1,
@@ -115,14 +112,14 @@ def build_dag() -> "DAG | None":
             for entity in CLIMATE_ENTITIES
         ]
 
-        # Primary Gold: every mart (sim + MVP EO + climate) materialised to
+        # Primary Gold: EO and climate marts materialised to
         # s3://gold Parquet — the serving layer's only source.
         gold_lakehouse = BashOperator(
             task_id="gold_lakehouse",
             bash_command=_in_spark(f"{_SUBMIT} transformation/scripts/run_gold.py"),
         )
 
-        # Secondary Gold: dbt-duckdb sim-track + climate demonstrator warehouse.
+        # Secondary Gold: dbt-duckdb climate demonstrator warehouse.
         gold_dbt = BashOperator(
             task_id="gold_dbt",
             bash_command=_in_spark("cd transformation/dbt && dbt deps && dbt run && dbt test"),

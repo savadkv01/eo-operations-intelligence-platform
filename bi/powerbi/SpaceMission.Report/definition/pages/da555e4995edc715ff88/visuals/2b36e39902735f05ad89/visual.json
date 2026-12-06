@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.10.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
   "name": "2b36e39902735f05ad89",
   "position": {
-    "x": 24,
-    "y": 802,
-    "z": 9,
+    "x": 24.0,
+    "y": 802.0,
+    "width": 1220.0,
     "height": 310,
-    "width": 1220,
+    "z": 9,
     "tabOrder": 9
   },
   "visual": {
@@ -27,8 +27,7 @@
                 }
               },
               "queryRef": "climate_daily.kpi_date",
-              "nativeQueryRef": "kpi_date",
-              "active": true
+              "nativeQueryRef": "kpi_date"
             }
           ]
         },

@@ -9,7 +9,7 @@
 | Satellite / instrument | **NOAA-20** (JPSS-1) satellite, **VIIRS** (Visible Infrared Imaging Radiometer Suite) instrument, I-band 375 m fire product |
 | Product code we request | `VIIRS_NOAA20_NRT` (configurable via `FIRMS_SOURCE`; see [`settings.py`](../../../ingestion/config/settings.py)) |
 | Connector | [`ingestion/api/nasa_firms.py`](../../../ingestion/api/nasa_firms.py) |
-| Schedule | `@hourly` ([`nasa_firms_ingest_dag.py`](../../../ingestion/batch/dags/nasa_firms_ingest_dag.py)) |
+| Schedule | Manual-only; successful date window with a 2-day overlap ([`nasa_firms_ingest_dag.py`](../../../ingestion/batch/dags/nasa_firms_ingest_dag.py)) |
 | Auth | Free `FIRMS_MAP_KEY` (email registration) |
 | Licence | NASA open data, free reuse with attribution |
 | Use cases | UC-15 wildfire detection & escalation; India crop-residue burning (regional tier) |

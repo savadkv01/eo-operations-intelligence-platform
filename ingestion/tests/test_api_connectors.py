@@ -4,7 +4,6 @@ from ingestion.api.earthdata import EarthdataConnector
 from ingestion.api.gfw import GfwConnector
 from ingestion.api.landsat import LandsatConnector
 from ingestion.api.nasa_power import PowerConnector
-from ingestion.api.noaa_swpc import SwpcConnector
 from ingestion.api.sentinelhub import SentinelHubConnector
 from ingestion.api.sentinelhub_stats import SentinelHubStatsConnector
 
@@ -62,27 +61,6 @@ def test_power_connector_flattens_records():
     assert envelopes[0].payload["aoi_id"] == "AOI-DXB"
     assert envelopes[0]._event_ts == "2024-01-01T00:00:00Z"
     assert "WD2M" in conn.http.calls[0][1]["params"]["parameters"]
-
-
-def test_swpc_connector_normalizes_current_object_response():
-    payload = [
-        {"time_tag": "2024-01-01T00:00:00", "Kp": 3.0, "station_count": 8},
-        {"time_tag": "2024-01-01T03:00:00", "Kp": 4.0, "station_count": 8},
-    ]
-    conn = SwpcConnector(http=FakeHttp(json_data=payload))
-    envelopes = conn.ingest()
-    assert len(envelopes) == 2
-    assert envelopes[0].payload["time_tag"] == "2024-01-01T00:00:00"
-    assert envelopes[0].payload["kp_index"] == 3.0
-    assert envelopes[0].payload["station_count"] == 8
-    assert envelopes[0]._event_ts == "2024-01-01T00:00:00Z"
-
-
-def test_swpc_connector_keeps_legacy_header_response_compatibility():
-    payload = [["time_tag", "kp"], ["2024-01-01 00:00:00", "3"]]
-    envelopes = SwpcConnector(http=FakeHttp(json_data=payload)).ingest()
-    assert envelopes[0].payload["kp_index"] == "3"
-    assert envelopes[0]._event_ts == "2024-01-01T00:00:00Z"
 
 
 def test_gfw_connector_extracts_entries():

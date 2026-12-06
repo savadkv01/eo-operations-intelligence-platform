@@ -1,3 +1,4 @@
+import json
 from datetime import date
 
 from ingestion.config.settings import settings
@@ -24,6 +25,14 @@ def test_every_aoi_has_one_region_and_regional_plans_use_known_aois():
     for plan in climate.region_sources.values():
         for aois in plan.values():
             assert set(aois) <= set(climate.aois)
+
+
+def test_pm_aod_backfill_aois_are_in_regional_plans():
+    plans = settings.climate.region_sources
+    assert "IN-PB-HR" in plans["INDIA"]["openaq"]
+    assert "IN-MUM" in plans["INDIA"]["aod"]
+    assert "AOI-NEM" in plans["UAE-GULF"]["aod"]
+    assert "IN-PB-HR" in settings.climate.openaq_monitor_only_aois
 
 
 def test_india_aois_do_not_overlap_uae_gulf_envelope():
@@ -75,8 +84,84 @@ def test_chunked_backfill_skips_done_chunks_and_retries_only_failed_sources(tmp_
 
 def test_failed_sources_maps_result_keys_to_plan_sources():
     results = {"SENTINELHUB_STATS:NDWI:IN-ASSAM": {"error": "x"},
-               "OPENAQ:IN-MUM": {"error": "429"}, "FIRMS:IN-THAR:2026-01-01": {"rows": 2}}
+               "OPENAQ:IN-MUM": {"coverage": "capped"},
+               "FIRMS:IN-THAR:2026-01-01": {"rows": 2}}
     assert failed_sources(results) == ["ndwi", "openaq"]
+
+
+def test_ingest_region_uses_per_source_window_and_scales_openaq_pages(monkeypatch):
+    aoi = next(
+        plan["openaq"][0] for plan in settings.climate.region_sources.values()
+        if plan.get("openaq")
+    )
+    region = settings.climate.aoi_regions[aoi]
+    captured = []
+
+    def fake_ingest(connector, **kwargs):
+        captured.append((connector.source_code, kwargs))
+        return {"source": connector.source_code, "records": 1}
+
+    monkeypatch.setattr(regional_ingest, "run_connector_to_bronze", fake_ingest)
+
+    def resolve(unit_name, _initial_days, _overlap_days, _end_lag_days):
+        assert unit_name.startswith("OPENAQ:")
+        return date(2026, 10, 1), date(2026, 10, 30)
+
+    results = regional_ingest.ingest_region(
+        region, date(2026, 10, 1), date(2026, 10, 2),
+        sources=("openaq",), window_resolver=resolve,
+    )
+
+    openaq_result = results[f"OPENAQ:{aoi}"]
+    assert openaq_result["window_start"] == "2026-10-01"
+    assert openaq_result["window_end"] == "2026-10-30"
+    source, kwargs = next(
+        (source, kwargs) for source, kwargs in captured if kwargs.get("aoi_id") == aoi
+    )
+    assert source == "OPENAQ"
+    assert kwargs["date_from"] == "2026-10-01"
+    assert kwargs["date_to"] == "2026-10-30"
+    assert kwargs["max_pages"] == 12
+
+
+def test_regional_openaq_backfill_filters_dense_aoi_to_monitors(monkeypatch):
+    captured = []
+
+    monkeypatch.setattr(regional_ingest, "run_connector_to_bronze",
+                        lambda connector, **kwargs: captured.append(kwargs)
+                        or {"source": connector.source_code, "records": 1})
+    result = regional_ingest.ingest_region(
+        "INDIA", date(2026, 1, 1), date(2026, 1, 30),
+        sources=("openaq",), aois=("IN-PB-HR",), openaq_resolution="hours",
+    )
+
+    assert result["OPENAQ:IN-PB-HR"]["records"] == 1
+    assert captured[0]["monitors_only"] is True
+    assert captured[0]["max_locations"] == regional_ingest.OPENAQ_MONITOR_MAX_LOCATIONS
+    assert captured[0]["resolution"] == "hours"
+
+
+def test_chunked_backfill_keeps_capped_sources_incomplete(tmp_path, monkeypatch):
+    monkeypatch.setattr(regional_ingest, "firms_nrt_start", lambda _source: None)
+    state = tmp_path / "capped.json"
+
+    def fake_ingest(*_args, **_kwargs):
+        return {"OPENAQ:IN-PB-HR": {
+            "coverage": "capped", "coverage_notes": ["monitor locations were capped"],
+        }}
+
+    result = run_chunked_backfill(
+        "INDIA", date(2026, 1, 1), date(2026, 1, 30), chunk_days=30,
+        sources=("openaq",), state_path=state, ingest=fake_ingest,
+    )
+    saved = json.loads(state.read_text(encoding="utf-8"))
+    chunk = next(iter(saved["chunks"].values()))
+
+    assert result["partial"] == 1
+    assert chunk["failed_sources"] == ["openaq"]
+    assert "monitor locations were capped" in chunk["errors"]["OPENAQ:IN-PB-HR"]
+
+
 def test_firms_backfill_boxes_use_plan_or_every_region_aoi():
     assert regional_ingest.firms_backfill_aois("INDIA") == settings.climate.region_sources["INDIA"]["firms"]
     uae = regional_ingest.firms_backfill_aois("UAE-GULF")

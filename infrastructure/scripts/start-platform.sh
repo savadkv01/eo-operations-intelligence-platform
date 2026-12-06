@@ -24,6 +24,8 @@ if [[ "${1:-}" == "--profile" && -n "${2:-}" ]]; then PROFILE="$2"; fi
 
 cd "$DOCKER_DIR"
 [[ -f "$ENV_FILE" ]] || { echo "ERROR: missing env/.env (cp env/.env.example env/.env)" >&2; exit 1; }
+# shellcheck disable=SC1090
+set -a; source "$ENV_FILE"; set +a
 
 BASE=(-f docker-compose.yml --env-file "$ENV_FILE")
 STORAGE=(-f docker-compose.storage.yml)
@@ -59,6 +61,11 @@ echo "==> Starting platform with profile: $PROFILE"
 echo "--> Storage stack"
 docker compose "${BASE[@]}" "${STORAGE[@]}" --profile storage up -d
 wait_healthy postgres
+echo "--> Ensuring pipeline run-logging and watermark tables exist"
+docker compose "${BASE[@]}" "${STORAGE[@]}" exec -T \
+  -e PGPASSWORD="$POSTGRES_PASSWORD" postgres \
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  < "$INFRA_DIR/configs/postgres/init/02-pipeline-run-logging.sql"
 wait_healthy minio
 
 case "$PROFILE" in

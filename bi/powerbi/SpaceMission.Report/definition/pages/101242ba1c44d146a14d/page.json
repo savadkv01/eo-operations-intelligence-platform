@@ -4,7 +4,7 @@
   "displayName": "Weather & Climate - Overview",
   "displayOption": "FitToWidth",
   "width": 1280,
-  "height": 954,
+  "height": 954.0,
   "filterConfig": {
     "filters": [
       {
@@ -48,7 +48,7 @@
                       },
                       "Right": {
                         "Literal": {
-                          "Value": "datetime'2026-10-02T00:00:00'"
+                          "Value": "datetime'2026-11-06T00:00:00'"
                         }
                       }
                     }
@@ -68,7 +68,7 @@
                       },
                       "Right": {
                         "Literal": {
-                          "Value": "datetime'2026-11-01T00:00:00'"
+                          "Value": "datetime'2026-12-06T00:00:00'"
                         }
                       }
                     }

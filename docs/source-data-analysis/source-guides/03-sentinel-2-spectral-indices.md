@@ -12,7 +12,7 @@
 | Data owner | ESA / Copernicus (Sentinel-2 L2A surface reflectance) |
 | Access backend | GEE `COPERNICUS/S2_SR_HARMONIZED`, computed server-side with `reduceRegion` |
 | Connector | [`GeeSentinel2IndexConnector`](../../../ingestion/api/gee_sentinel2.py) (base: [`EarthEngineStatsConnector`](../../../ingestion/api/gee.py)) |
-| Schedule | `@daily`, 14-day look-back |
+| Schedule | Manual-only; successful date window with a 14-day overlap |
 | Indices landed | `NDVI` and `NDWI` over `AOI-DXB` (full run); `NBR` is supported |
 | Auth / licence | As doc 02 |
 | Use cases | UC-14 vegetation change · UC-15 burn severity (NBR) · UC-16 water and flood extent (NDWI) · climate track vegetation health (UC-C1) |

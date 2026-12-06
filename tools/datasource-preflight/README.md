@@ -20,8 +20,6 @@ source and writes samples to `output/`.
 | Copernicus EMS | Flood/damage labels (UC-16/27) | Anonymous (portal) | — |
 | Global Fishing Watch | Maritime effort (UC-18) | Free account + token | `GFW_API_TOKEN` |
 | NASA api.nasa.gov (APOD) | Key validation (DEMO_KEY ok) | Free API key | `NASA_API_KEY` |
-| NOAA SWPC | Space weather (supporting) | Anonymous | — |
-| CelesTrak (TLE) | Orbital catalog (supporting) | Anonymous | — |
 
 Anonymous sources work out of the box. Keyed sources are **skipped** (not failed)
 until you provide credentials, so you can run this immediately and fill keys in later.

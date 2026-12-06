@@ -35,12 +35,9 @@ class KafkaSettings:
     bootstrap_servers: str = field(default_factory=lambda: _get("KAFKA_BOOTSTRAP", "localhost:9092"))
     client_id: str = "space-ingestion"
     # Topic catalogue (Task 2 — topic strategy)
-    topic_telemetry_raw: str = "telemetry.satellite.raw"
-    topic_telemetry_cleaned: str = "telemetry.satellite.cleaned"
-    topic_telemetry_dlq: str = "telemetry.satellite.dlq"
-    topic_space_weather: str = "space.weather.events"
-    topic_launch_events: str = "launch.events"
-    topic_orbit_stream: str = "orbit.position.stream"
+    topic_fire_raw: str = "eo.fire.detections.raw"
+    topic_fire_cleaned: str = "eo.fire.detections.cleaned"
+    topic_fire_dlq: str = "eo.fire.detections.dlq"
     num_partitions: int = field(default_factory=lambda: int(_get("KAFKA_NUM_PARTITIONS", "3")))
     replication_factor: int = 1
 
@@ -48,12 +45,9 @@ class KafkaSettings:
     def all_topics(self) -> dict[str, int]:
         """Topic name -> partition count (DLQ kept single-partition)."""
         return {
-            self.topic_telemetry_raw: self.num_partitions,
-            self.topic_telemetry_cleaned: self.num_partitions,
-            self.topic_telemetry_dlq: 1,
-            self.topic_space_weather: 1,
-            self.topic_launch_events: 1,
-            self.topic_orbit_stream: self.num_partitions,
+            self.topic_fire_raw: self.num_partitions,
+            self.topic_fire_cleaned: self.num_partitions,
+            self.topic_fire_dlq: 1,
         }
 
 
@@ -129,7 +123,7 @@ class ClimateSettings:
         "UAE-GULF": {
             "openaq": ("AOI-DXB", "AOI-AUH", "AOI-NEM"),
             "tropomi": ("AOI-AUH", "AOI-DXB"),
-            "aod": ("AOI-DXB", "AOI-DESERT", "AOI-ARABIA", "AOI-ARABIA-E",
+            "aod": ("AOI-DXB", "AOI-DESERT", "AOI-NEM", "AOI-ARABIA", "AOI-ARABIA-E",
                     "AOI-IRAQ", "AOI-IRAN"),
             "ndvi": ("AOI-DXB",),
             "ndwi": ("AOI-DXB",),
@@ -137,9 +131,9 @@ class ClimateSettings:
         },
         "INDIA": {
             "firms": ("IN-PB-HR", "IN-DEL-NCR", "IN-THAR", "IN-GUJ-COAST", "IN-ASSAM"),
-            "openaq": ("IN-DEL-NCR", "IN-MUM"),
+            "openaq": ("IN-DEL-NCR", "IN-MUM", "IN-PB-HR"),
             "tropomi": ("IN-DEL-NCR", "IN-PB-HR"),
-            "aod": ("IN-THAR", "IN-GUJ-COAST", "IN-DEL-NCR", "IN-PB-HR"),
+            "aod": ("IN-THAR", "IN-GUJ-COAST", "IN-DEL-NCR", "IN-PB-HR", "IN-MUM"),
             "ndvi": ("IN-PB-HR",),
             "ndwi": ("IN-ASSAM",),
             "gfw": ("IN-GUJ-COAST", "IN-MUM"),
@@ -149,6 +143,8 @@ class ClimateSettings:
     gfw_lookback_days: int = 30
     #: OpenAQ PM-only parameter list for high-density station regions.
     openaq_pm_pollutants: tuple[str, ...] = ("pm25", "pm10")
+    #: AOIs that should ingest only OpenAQ reference-monitor locations.
+    openaq_monitor_only_aois: tuple[str, ...] = ("IN-PB-HR",)
     #: Fixed per-request FIRMS detection cap; truncation is reported as capped coverage.
     firms_max_records_per_request: int = 10000
     #: Daily FIRMS request ``day_range`` (D-04). ``1`` returns only the current UTC

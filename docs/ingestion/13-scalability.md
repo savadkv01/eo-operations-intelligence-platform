@@ -4,17 +4,17 @@
 
 ## Purpose
 
-Explain how the ingestion layer scales: Kafka consumers, Airflow workers, more satellite streams, and burst events.
+Explain how the ingestion layer scales: Kafka consumers, Airflow workers, regional AOIs, and bursty FIRMS event volumes.
 
 ## Scaling Kafka Consumers
 
 - Partition count (default 3) sets the max parallelism of a consumer group.
 - Add consumer instances in the same group → partitions rebalance across them.
-- Key = `satellite_id` keeps per-satellite ordering while spreading load.
+- Downstream processing groups events by AOI and event-time windows.
 
 ```mermaid
 flowchart LR
-    T["telemetry.satellite.raw (3 partitions)"] --> C1["consumer 1"]
+    T["eo.fire.detections.raw (3 partitions)"] --> C1["consumer 1"]
     T --> C2["consumer 2"]
     T --> C3["consumer 3"]
 ```
@@ -26,12 +26,12 @@ To grow beyond 3, increase partitions (one-way) before adding consumers.
 - LocalExecutor (laptop) → CeleryExecutor/KubernetesExecutor (cluster) for parallel tasks.
 - DAGs are independent and idempotent, so horizontal worker scaling is safe.
 
-## Handling Increasing Satellite Streams
+## Handling Regional and Event Growth
 
-- Add satellites to the generator fleet; throughput scales with partitions + consumers.
+- Add AOIs and source request budgets as regional coverage expands; throughput scales with partitions + consumers.
 - Bronze `ingest_date` partitioning bounds per-object size as volume grows.
 
-## Handling Burst Ingestion (e.g. launch events)
+## Handling Burst Ingestion (e.g. wildfire events)
 
 | Tactic | Effect |
 | --- | --- |

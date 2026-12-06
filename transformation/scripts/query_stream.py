@@ -12,14 +12,14 @@ con.execute(f"set s3_access_key_id='{os.environ['MINIO_ROOT_USER']}';")
 con.execute(f"set s3_secret_access_key='{os.environ['MINIO_ROOT_PASSWORD']}';")
 
 q = (
-    "select window_start, window_end, satellite_id, samples, anomaly_samples "
-    "from read_parquet('s3://silver/stream_sat_health_1m/*.parquet') "
-    "order by window_start, satellite_id"
+    "select window_start, window_end, aoi_key, detections, mean_frp, max_frp "
+    "from read_parquet('s3://silver/stream_fire_aoi_1h/*.parquet') "
+    "order by window_start, aoi_key"
 )
 cur = con.execute(q)
 cols = [d[0] for d in cur.description]
 rows = cur.fetchall()
-print("stream_sat_health_1m rows:", len(rows))
+print("stream_fire_aoi_1h rows:", len(rows))
 print(" | ".join(cols))
 print("-" * 80)
 for r in rows:

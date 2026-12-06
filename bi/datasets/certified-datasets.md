@@ -26,15 +26,11 @@ flowchart LR
     SP --> DS["Superset certified datasets"]
     AG --> DS
     SEM --> DS
-    G -. sim track only .-> DS
     DS --> CH["Charts"] --> DB["Dashboards"]
 ```
 
 - **MVP datasets** read the **serving products** (never Silver/Gold directly).
-- **Sim-track datasets** (`sat_health`, `launch_monthly`, `weather_impact`) have
-  no dbt serving product, so their certified SQL reads the Gold Parquet via
-  DuckDB `httpfs` and re-applies the semantic status band. They are always
-  labelled `sim` and gated to the `demo` role.
+- All certified datasets are sourced from an approved serving product.
 
 ## Certified Dataset Catalog
 
@@ -47,6 +43,7 @@ flowchart LR
 | `vessel_activity` | [vessel_activity.sql](./sql/vessel_activity.sql) | `serving.serving_vessel_activity` | vessel/day | Certified | 1h TTL | Maritime Lead | `ops_maritime`, `exec` |
 | `scene_catalog` | [scene_catalog.sql](./sql/scene_catalog.sql) | `serving.serving_scene_catalog` | scene | Certified | 1h TTL | Data Steward | `steward` |
 | `aoi_validation` | [aoi_validation.sql](./sql/aoi_validation.sql) | `serving.serving_aoi_validation` | AOI | Certified | 1h TTL | EO Ops Lead | `exec`, `ops_eo` |
+| `maritime_activity_daily` | [maritime_activity_daily.yaml](../superset/datasets/serving_duckdb/maritime_activity_daily.yaml) | `serving.serving_maritime_activity_daily` | AOI/day | Certified | 1h TTL | Maritime Lead | `ops_maritime`, `exec` |
 | `platform_daily` | [platform_daily.sql](./sql/platform_daily.sql) | `serving_agg.mv_kpi_platform_daily` | day | Materialized | 15min TTL | Platform Lead | `exec` |
 | `catalog_quality` | [catalog_quality.sql](./sql/catalog_quality.sql) | `serving.serving_scene_catalog` | collection | Certified (BI aggregate) | 1h TTL | Data Steward | `steward` |
 
@@ -60,19 +57,11 @@ flowchart LR
 | `vegetation_health_daily` | [vegetation_health_daily.sql](./sql/vegetation_health_daily.sql) | `serving.serving_vegetation_health_daily` | AOI/day | Certified | 1h TTL | Climate Analytics Lead | `ops_climate`, `exec` |
 | `climate_daily` | [climate_daily.sql](./sql/climate_daily.sql) | `serving_agg.mv_kpi_climate_daily` | day | Materialized | 15min TTL | Platform Lead | `exec`, `ops_climate`, `ops_airquality` |
 
-### Simulation-Track — post-MVP demonstrator (ADR-09)
-
-| Dataset | Certified SQL | Source table | Grain | Type | Owner | Roles |
-| --- | --- | --- | --- | --- | --- | --- |
-| `sat_health` | [sat_health.sql](./sql/sat_health.sql) | `gold.fact_sat_health` | sat/day | Certified (`sim`) | Platform Lead | `demo` |
-| `launch_monthly` | [launch_monthly.sql](./sql/launch_monthly.sql) | `gold.kpi_launch_monthly` | provider/month | Certified (`sim`) | Platform Lead | `demo` |
-| `weather_impact` | [weather_impact.sql](./sql/weather_impact.sql) | `gold.fact_weather_impact` | day | Certified (`sim`) | Platform Lead | `demo` |
-
 ## Dataset Tiers (Task 6)
 
 | Tier | Definition | In this platform |
 | --- | --- | --- |
-| **Certified** | Governed, tested, single-owner, safe for exec reporting | All 15 datasets above |
+| **Certified** | Governed, tested, single-owner, safe for exec reporting | All 13 datasets above |
 | **Shared** | Reusable across teams, certified upstream | All MVP + climate serving products |
 | **Materialized** | Pre-computed rollup for latency-critical charts | `platform_daily`, `climate_daily` |
 | **Virtual** | SQL-defined view (not physically stored in Superset) | Every dataset here (SQL in `sql/`) |

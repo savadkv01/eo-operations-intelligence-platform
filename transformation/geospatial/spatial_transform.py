@@ -1,6 +1,6 @@
 """Geospatial transformation primitives (Task 10).
 
-Pure-Python, dependency-free geo helpers used by the orbit Silver transform and
+Pure-Python, dependency-free geo helpers used by Silver transforms and
 the Earth-observation Gold marts. Heavier work (true reprojection, spatial
 joins) is delegated to Spark + Sedona/H3 in the cluster jobs; these primitives
 cover the WGS84 normalization, grid bucketing, and great-circle math needed for
@@ -51,7 +51,7 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def normalize_position(record: dict[str, Any], cell_deg: float = 0.25) -> dict[str, Any]:
-    """Return a copy of an orbit/observation record with normalized geo fields.
+    """Return a copy of an observation record with normalized geo fields.
 
     Adds ``geo_key`` and grid-snapped ``grid_lat``/``grid_lon`` columns and wraps
     longitude into the canonical range. Returns ``None`` geo fields untouched.
@@ -72,7 +72,7 @@ def normalize_position(record: dict[str, Any], cell_deg: float = 0.25) -> dict[s
 
 
 def reconstruct_path_length_km(points: list[dict[str, Any]]) -> float:
-    """Sum great-circle segments of an ordered orbit ground track (Task 10)."""
+    """Sum great-circle segments of an ordered ground track (Task 10)."""
     total = 0.0
     for prev, cur in zip(points, points[1:]):
         if None in (prev.get("latitude"), prev.get("longitude"),

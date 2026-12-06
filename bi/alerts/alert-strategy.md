@@ -26,7 +26,6 @@ Prometheus/Alertmanager in the observability stack
 | Extreme LST anomaly | `climate_indicator_daily.lst_anomaly_c` in extreme band (≥ +2 °C, 7-day) or `warming_flag` sustained | Superset alert on `climate_indicator_daily` | medium | Climate Analytics Lead | `ops_climate` |
 | Desertification onset | new `climate_indicator_daily.desertification_flag = true` | Superset alert | medium | Climate Analytics Lead | `ops_climate` + governance |
 | Crop-stress spike | new `vegetation_health_daily.crop_stress_flag = true` | Superset alert | medium | Climate Analytics Lead | `ops_climate` |
-| Space-weather storm `sim` | `weather_impact.max_kp_index ≥ 5` | Superset alert | info (demo) | Platform Lead | `demo` |
 
 ## Notification Flow
 
@@ -42,7 +41,6 @@ flowchart LR
     AM --> N
     N -->|critical/high| OnCall["On-call channel"]
     N -->|role-scoped| Role["Team channel / email (RBAC role)"]
-    N -->|info| Demo["Demo channel"]
 ```
 
 - **Business/KPI alerts** are Superset "Alerts" evaluating a SQL condition over a
@@ -69,7 +67,6 @@ flowchart LR
 | Critical | on-call, immediate | +15 min → Platform Lead |
 | High | owning team, same shift | +1 h → on-call |
 | Medium | owning team, next business day | weekly review |
-| Info (`sim`) | none required | — |
 
 ## Cross References
 

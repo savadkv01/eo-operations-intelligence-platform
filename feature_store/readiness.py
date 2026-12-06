@@ -6,8 +6,8 @@ from typing import Any, Literal
 
 import yaml
 
-ReadinessStatus = Literal["demo_only", "restricted", "blocked"]
-_ALLOWED_STATUSES = {"demo_only", "restricted", "blocked"}
+ReadinessStatus = Literal["restricted", "blocked"]
+_ALLOWED_STATUSES = {"restricted", "blocked"}
 
 
 @dataclass(frozen=True)
@@ -69,9 +69,5 @@ READINESS_AS_OF = str(_READINESS_MANIFEST["as_of"])
 FEATURE_READINESS = _parse_readiness(_READINESS_MANIFEST)
 
 
-def may_materialize(status: str, *, allow_demo: bool, allow_restricted: bool) -> bool:
-    if status == "demo_only":
-        return allow_demo
-    if status == "restricted":
-        return allow_restricted
-    return False
+def may_materialize(status: str, *, allow_restricted: bool) -> bool:
+    return status == "restricted" and allow_restricted

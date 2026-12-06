@@ -10,4 +10,4 @@ Implemented in [common/http.py](../common/http.py). Narrative: [docs/ingestion/0
 | Timeout | 30 s per request |
 | Fallback | exhaustion → raise → Airflow retry/backoff; partial batch still lands in Bronze |
 
-Per-connector limits: FIRMS 2/s, POWER 3/s, SWPC 3/s, CelesTrak 1/s (fair-use).
+Per-connector limits: FIRMS 2/s, POWER 3/s (fair-use).

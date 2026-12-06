@@ -71,13 +71,13 @@ def test_start_inserts_running_header(fake_db):
 
 def test_log_unit_upserts_detail_row(fake_db):
     logger = rl.StageRunLogger("ingestion", "run-123")
-    logger.log_unit("SWPC", status="SUCCESS", rows=57, duration_seconds=1.5, details={"batch_id": "abc"})
+    logger.log_unit("FIRMS", status="SUCCESS", rows=57, duration_seconds=1.5, details={"batch_id": "abc"})
 
     sql, params = fake_db.executed[-1]
     assert "INSERT INTO metadata.ingestion_run_detail" in sql
     assert "ON CONFLICT (run_id, unit_name) DO UPDATE" in sql
     assert params[0] == "run-123"
-    assert params[1] == "SWPC"
+    assert params[1] == "FIRMS"
     assert params[2] == "SUCCESS"
     assert params[5] == 57  # rows
     assert json.loads(params[7]) == {"batch_id": "abc"}
@@ -86,7 +86,7 @@ def test_log_unit_upserts_detail_row(fake_db):
 def test_log_unit_rejects_invalid_status(fake_db):
     logger = rl.StageRunLogger("ingestion", "run-123")
     with pytest.raises(AssertionError):
-        logger.log_unit("SWPC", status="WEIRD")
+        logger.log_unit("FIRMS", status="WEIRD")
 
 
 def test_log_unit_rejects_header_only_stage(fake_db):
@@ -129,7 +129,7 @@ def test_finish_rejects_invalid_status(fake_db):
 
 def test_timed_logs_success_with_rows(fake_db):
     logger = rl.StageRunLogger("ingestion", "run-123")
-    with rl.timed(logger, "SWPC") as result:
+    with rl.timed(logger, "FIRMS") as result:
         result["rows"] = 57
         result["batch_id"] = "abc"
 
@@ -143,7 +143,7 @@ def test_timed_logs_success_with_rows(fake_db):
 def test_timed_logs_failure_and_reraises(fake_db):
     logger = rl.StageRunLogger("ingestion", "run-123")
     with pytest.raises(RuntimeError):
-        with rl.timed(logger, "SWPC"):
+        with rl.timed(logger, "FIRMS"):
             raise RuntimeError("boom")
 
     sql, params = fake_db.executed[-1]

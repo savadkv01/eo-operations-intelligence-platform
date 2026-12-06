@@ -6,9 +6,8 @@ and API-ready rows that avoid runtime joins. Each function mirrors a dbt model i
 ``serving/dbt/models`` so the Python and SQL serving paths share one definition.
 
 Grain and field names track the real Gold output exactly (see
-``docs/data-modeling/04-gold-layer.md``). MVP Earth-observation products are the
-primary surface; Simulation-Track spacecraft products are marked ``sim`` and are
-retained as a demonstrator only (ADR-09).
+``docs/data-modeling/04-gold-layer.md``). Earth-observation products are the
+primary serving surface.
 
 Everything here is pure-Python and infra-free so it unit-tests on any laptop.
 """
@@ -333,91 +332,3 @@ def serve_aoi_validation(validation_rows: list[dict[str, Any]]) -> list[dict[str
             "trust": trust,
         })
     return sorted(out, key=lambda x: x["aoi_key"] or "")
-
-
-# --------------------------------------------------------------------------- #
-# Simulation-Track spacecraft data products (post-MVP demonstrator, ADR-09)
-# --------------------------------------------------------------------------- #
-
-def serve_satellite_health(health_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Satellite Health Summary data product (Sim Track).
-
-    Source: ``fact_sat_health`` (synthetic telemetry). Adds a status band for the
-    operations dashboard demonstrator.
-    """
-    out = []
-    for r in health_rows:
-        score = r.get("health_score")
-        out.append({
-            "sat_key": r.get("sat_key"),
-            "date_key": r.get("date_key"),
-            "samples": r.get("samples", 0),
-            "health_score": score,
-            "anomaly_density": r.get("anomaly_density"),
-            "status": _health_status(score),
-            "track": "sim",
-        })
-    return sorted(out, key=lambda x: (x["sat_key"] or "", x["date_key"] or ""))
-
-
-def _health_status(score: Any) -> str:
-    if score is None:
-        return "unknown"
-    if score >= 0.8:
-        return "nominal"
-    if score >= 0.5:
-        return "degraded"
-    return "critical"
-
-
-def launch_monthly_availability(launch_rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Availability state for the launch product.
-
-    The canonical Gold reader has no launch Silver input, so ``kpi_launch_monthly``
-    is currently schema-only. Zero rows means the data is unavailable, never that
-    zero launches occurred; consumers must check this before reporting counts.
-    """
-    if launch_rows:
-        return {"data_availability": "available", "row_count": len(launch_rows),
-                "interpretation": "simulation-track demonstrator rows"}
-    return {"data_availability": "unavailable", "row_count": 0,
-            "interpretation": "no launch input; not a zero-launch result"}
-
-
-def serve_launch_monthly(launch_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Launch Performance data product (Sim Track).
-
-    Source: ``kpi_launch_monthly`` (synthetic). 1 row/provider/month.
-    """
-    out = []
-    for r in launch_rows:
-        out.append({
-            "provider_key": r.get("provider_key"),
-            "month_key": r.get("month_key"),
-            "launches": r.get("launches", 0),
-            "successes": r.get("successes", 0),
-            "success_rate": r.get("success_rate"),
-            "mean_delay_days": r.get("mean_delay_days"),
-            "track": "sim",
-        })
-    return sorted(out, key=lambda x: (x["provider_key"] or "", x["month_key"] or ""))
-
-
-def serve_weather_impact(weather_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Space Weather Impact data product (Sim Track).
-
-    Source: ``fact_weather_impact`` (synthetic). 1 row/day correlating Kp index
-    with telemetry anomaly rate.
-    """
-    out = []
-    for r in weather_rows:
-        out.append({
-            "date_key": r.get("date_key"),
-            "max_kp_index": r.get("max_kp_index"),
-            "mean_kp_index": r.get("mean_kp_index"),
-            "storm_events": r.get("storm_events", 0),
-            "anomaly_rate": r.get("anomaly_rate"),
-            "storm_day": bool((r.get("max_kp_index") or 0) >= 5),
-            "track": "sim",
-        })
-    return sorted(out, key=lambda x: x["date_key"] or "")

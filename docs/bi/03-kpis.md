@@ -32,9 +32,6 @@ formula. The formula lives once, upstream.
 | Pipeline Success Rate | observability | Platform, Executive | ≥0.98 |
 | Data Freshness | serving metric | Platform, Executive | ≤60 min |
 | SLA Compliance | serving metric | Executive | ≥0.99 |
-| Mean Satellite Health `sim` | `sat_health` | Satellite `sim` | ≥0.8 |
-| Launch Success Rate `sim` | `launch_monthly` | Launch `sim` | ≥0.9 |
-| Storm Days `sim` | `weather_impact` | Weather `sim` | ≥5 |
 
 ## Governance Rules
 

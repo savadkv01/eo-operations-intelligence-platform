@@ -5,7 +5,7 @@
 
 ## Purpose
 
-This document designs the AI/ML subsystem: the feature store, model training pipeline, model serving, the LLM + RAG architecture, vector database usage, embedding pipeline, and the MLflow model registry. It also explains how telemetry becomes features, how predictions are served, and how the LLM interacts with space data.
+This document designs the AI/ML subsystem: the feature store, model training pipeline, model serving, the LLM + RAG architecture, vector database usage, embedding pipeline, and the MLflow model registry. It also explains how curated EO and environmental observations can become features and how predictions and grounded assistance are served.
 
 ## AI/ML Overview Diagram
 
@@ -48,7 +48,7 @@ flowchart LR
 - Feature computation is decoupled from model code so features are reusable across models.
 - Features are versioned to ensure training/serving consistency.
 
-### How Telemetry Becomes Features
+### How EO Observations Become Features
 
 | Raw signal | Derived feature |
 | --- | --- |

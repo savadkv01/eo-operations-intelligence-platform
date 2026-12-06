@@ -56,120 +56,6 @@ def _quarantine(record: dict[str, Any], reasons: list[str], entity: str) -> dict
     return {"_entity": entity, "_reasons": reasons, "payload": record}
 
 
-# --- Satellite telemetry ----------------------------------------------------
-
-def clean_telemetry(record: dict[str, Any]) -> CleanResult:
-    """Conform a single telemetry record to the Silver telemetry schema.
-
-    Flattens nested sensor readings into typed columns and lifts the embedded
-    health/anomaly label for downstream features.
-    """
-    reasons = require_fields(record, ["timestamp", "satellite_id"])
-    ts = normalize_timestamp(record.get("timestamp"))
-    if ts is None:
-        reasons.append("timestamp:unparseable")
-    if reasons:
-        return CleanResult.reject(reasons)
-
-    payload = record.get("payload") or {}
-    metadata = record.get("metadata") or {}
-    out: dict[str, Any] = {
-        "event_ts": ts,
-        "satellite_id": record["satellite_id"],
-        "sensor_type": record.get("sensor_type", "unknown"),
-        "health": metadata.get("health", "UNKNOWN"),
-        "label_anomaly": bool(metadata.get("label_anomaly", False)),
-        "_ingest_id": record.get("_ingest_id"),
-        "_batch_id": record.get("_batch_id"),
-    }
-    # Flatten sensor readings: battery_voltage -> battery_voltage_value/_status.
-    anomaly_sensors = []
-    for sensor, reading in payload.items():
-        if not isinstance(reading, dict):
-            continue
-        out[f"{sensor}_value"] = to_float(reading.get("value"))
-        out[f"{sensor}_unit"] = reading.get("unit")
-        status = reading.get("status", "NOMINAL")
-        out[f"{sensor}_status"] = status
-        if status == "ANOMALY":
-            anomaly_sensors.append(sensor)
-    out["anomaly_sensor_count"] = len(anomaly_sensors)
-    out["anomaly_sensors"] = anomaly_sensors
-    return CleanResult.keep(out)
-
-
-def silver_telemetry(records: list[dict[str, Any]]) -> SilverResult:
-    return _apply(records, clean_telemetry, entity="silver_telemetry",
-                  key_fields=["satellite_id", "event_ts"])
-
-
-# --- Orbit position ---------------------------------------------------------
-
-def clean_orbit(record: dict[str, Any]) -> CleanResult:
-    reasons = require_fields(record, ["timestamp", "satellite_id", "latitude", "longitude"])
-    ts = normalize_timestamp(record.get("timestamp"))
-    if ts is None:
-        reasons.append("timestamp:unparseable")
-    if not in_range(record.get("latitude"), -90, 90):
-        reasons.append("range:latitude")
-    if not in_range(record.get("longitude"), -180, 180):
-        reasons.append("range:longitude")
-    if record.get("altitude_km") is not None and not in_range(record.get("altitude_km"), 0, 50000):
-        reasons.append("range:altitude_km")
-    if reasons:
-        return CleanResult.reject(reasons)
-
-    base = normalize_position({
-        "event_ts": ts,
-        "satellite_id": record["satellite_id"],
-        "latitude": to_float(record["latitude"]),
-        "longitude": to_float(record["longitude"]),
-        "altitude_km": to_float(record.get("altitude_km")),
-        "propagator": record.get("propagator", "unknown"),
-        "_ingest_id": record.get("_ingest_id"),
-        "_batch_id": record.get("_batch_id"),
-    })
-    return CleanResult.keep(base)
-
-
-def silver_orbit(records: list[dict[str, Any]]) -> SilverResult:
-    return _apply(records, clean_orbit, entity="silver_orbit",
-                  key_fields=["satellite_id", "event_ts"])
-
-
-# --- Space weather ----------------------------------------------------------
-
-def clean_space_weather(record: dict[str, Any]) -> CleanResult:
-    reasons = require_fields(record, ["timestamp", "kp_index"])
-    ts = normalize_timestamp(record.get("timestamp"))
-    if ts is None:
-        reasons.append("timestamp:unparseable")
-    if not in_range(record.get("kp_index"), 0, 9):
-        reasons.append("range:kp_index")
-    if reasons:
-        return CleanResult.reject(reasons)
-
-    kp = to_float(record["kp_index"]) or 0.0
-    out = {
-        "event_ts": ts,
-        "event_type": record.get("event_type", "space_weather"),
-        "kp_index": kp,
-        "flare_class": str(record.get("flare_class", "A0")).upper(),
-        "flare_letter": str(record.get("flare_class", "A0")).upper()[:1],
-        "geomagnetic_storm": bool(record.get("geomagnetic_storm", kp >= 5.0)),
-        "severity": record.get("severity", "quiet"),
-        "source": record.get("source", "unknown"),
-        "_ingest_id": record.get("_ingest_id"),
-        "_batch_id": record.get("_batch_id"),
-    }
-    return CleanResult.keep(out)
-
-
-def silver_space_weather(records: list[dict[str, Any]]) -> SilverResult:
-    return _apply(records, clean_space_weather, entity="silver_space_weather",
-                  key_fields=["event_ts", "event_type"])
-
-
 # --- Earth observation: active fire (FIRMS / VIIRS) -------------------------
 
 _CONFIDENCE_MAP = {"l": 33, "low": 33, "n": 66, "nominal": 66, "h": 99, "high": 99}
@@ -741,7 +627,6 @@ def _silver_spark_schema(entity: str):  # pragma: no cover - needs Spark
     ``CANNOT_DETERMINE_TYPE``. Declaring the contract explicitly makes the write
     deterministic and also lets us persist an *empty* partition when a source
     yielded no rows, so downstream Gold/serving always find a readable Parquet.
-    Simulation entities keep schema inference (they are fully typed).
     """
     from pyspark.sql.types import (
         BooleanType, DoubleType, IntegerType, LongType, StringType, StructField, StructType,
@@ -809,9 +694,6 @@ def run_spark(entity: str) -> None:  # pragma: no cover - needs Spark/MinIO
     from transformation.config.settings import settings
 
     transforms = {
-        "telemetry": (["satellite_telemetry"], silver_telemetry),
-        "orbit": (["orbit_position"], silver_orbit),
-        "space_weather": (["space_weather", "SWPC"], silver_space_weather),
         "fire": (["FIRMS"], silver_fire),
         "vessel": (["GFW"], silver_vessel),
         # Area-based maritime activity (GFW 4Wings) per AOI x day x flag.

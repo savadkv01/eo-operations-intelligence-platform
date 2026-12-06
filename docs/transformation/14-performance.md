@@ -7,7 +7,7 @@
 | Layer | Partition by | Reason |
 | --- | --- | --- |
 | Bronze | ingest date / source | replay + retention |
-| Silver | `event_date` (+ `satellite_id` for telemetry) | partition pruning on time-range queries |
+| Silver | `event_date` and AOI/source keys | partition pruning on time-range queries |
 | Gold | `date_key` | dashboard date filters |
 
 Avoid tiny files: target ~128 MB Parquet files; compact small partitions on a laptop with a periodic coalesce job.

@@ -35,8 +35,6 @@ registries) and mirrored by the dbt semantic models under
 | `dim_aoi` | `aoi_key` | Copernicus-EMS activation footprint |
 | `dim_geo` | `geo_key` | quantized lat/lon grid cell |
 | `dim_vessel` | `vessel_key` | vessel identity (MMSI/IMO) |
-| `dim_provider` | `provider_key` | launch/data provider (sim) |
-| `dim_satellite` | `sat_key` | spacecraft (sim) |
 | `dim_pollutant` | `pollutant_code` | pollutant / aerosol species (11b) |
 | `dim_climate_indicator` | `indicator_code` | climate / vegetation indicator (11b) |
 
@@ -49,7 +47,7 @@ every product, which is what makes cross-product rollups (e.g.
 | Measure | Reducer | Applies to |
 | --- | --- | --- |
 | sum | `Σ field` | detections, transmissions |
-| mean | `avg(field)` where non-null | mean_frp, health_score |
+| mean | `avg(field)` where non-null | mean_frp |
 | rate | `count(flag)/count(*)` | flood_day_rate, searchable_rate |
 
 ## Metric → Product → Storage Traceability

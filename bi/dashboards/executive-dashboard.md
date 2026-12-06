@@ -15,18 +15,15 @@ and stays within the caching SLA.
 
 | Tile | KPI | Dataset · column | Definition | Green / Amber / Red |
 | --- | --- | --- | --- | --- |
-| Active Missions | Active AOIs + vessels + sats | `platform_daily` (fire_aois + flood_aois), `vessel_activity`, `sat_health`(sim) | Distinct monitored entities in window | informational |
+| Active Missions | Active AOIs + vessels | `platform_daily` (fire_aois + flood_aois), `vessel_activity` | Distinct monitored entities in window | informational |
 | Mission Success Rate | EMS Corroboration Rate | `aoi_validation.corroborated` | share of EMS AOIs corroborated | ≥0.8 / 0.6–0.8 / <0.6 |
 | Detections (window) | Total Fire Detections | `platform_daily.fire_detections` | Σ detections | informational + trend |
 | Suspicious Vessels | Suspicious Vessel count | `platform_daily.suspicious_vessels` | Σ suspicious vessel-days | trend, spike = red |
-| Satellite Availability `sim` | Mean Satellite Health | `sat_health.health_score` | avg health score | ≥0.8 / 0.5–0.8 / <0.5 |
 | SLA Compliance | Serving latency SLA met | monitoring metric (see below) | % requests within SLA | ≥0.99 / 0.95–0.99 / <0.95 |
 | Platform Health | Pipeline success rate | Platform dashboard cross-link | % DAG runs successful | ≥0.98 / 0.9–0.98 / <0.9 |
 
-> MVP-primary executive KPIs are **EMS Corroboration Rate**, **Detections**,
-> **Suspicious Vessels**, and **SLA Compliance** — all real-data. *Satellite
-> Availability* is drawn from the **simulation track** (ADR-09) and is tagged
-> `sim` on the tile.
+> Executive KPIs are **EMS Corroboration Rate**, **Detections**,
+> **Suspicious Vessels**, and **SLA Compliance**.
 
 ## Climate KPI Tiles  *(added Phase 12b)*
 
@@ -59,7 +56,7 @@ so the executive view stays within the 15-min caching SLA.
 | EMS Corroboration by event    | Suspicious vessels (trend)    |
 | (aoi_validation, fire/flood)  | (platform_daily)              |
 +-------------------------------+-------------------------------+
-| Satellite Availability `sim`  | SLA / Pipeline health (links) |
+| SLA / Pipeline health (links) |
 +-------------------------------+-------------------------------+
 | AQI Exceed. | Active Dust | Mean LST Anomaly (climate_daily)  |
 |    12       |     4       |    +1.8 °C                        |

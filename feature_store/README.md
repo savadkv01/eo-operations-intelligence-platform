@@ -2,7 +2,7 @@
 
 Feast feature definitions, PostgreSQL offline/online storage, point-in-time
 training retrieval, readiness-gated materialization, and local online serving
-for the Space Mission Data & AI Platform.
+for the Earth Observation Operations Intelligence platform.
 
 ## Scope
 
@@ -18,8 +18,8 @@ for the Space Mission Data & AI Platform.
 The feature-store Docker profile reuses PostgreSQL and mounts the built serving
 database read-only. Configure the repository's normal Docker environment, then
 start the existing `feature-store` profile. The API exposes readiness at
-`/readiness`; protected hourly materialization is triggered by the existing
-Airflow DAG.
+`/readiness`; protected incremental materialization is triggered manually by
+the existing Airflow DAG.
 
 Run unit and local integration tests from the repository root:
 

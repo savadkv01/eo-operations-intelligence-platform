@@ -16,12 +16,8 @@ from climate.feature_views import (
 )
 from entities import (
     aoi,
-    launch_provider,
-    mission,
-    satellite,
     scene,
     vessel,
-    weather_scope,
 )
 from feature_store.readiness import FEATURE_READINESS
 
@@ -42,81 +38,6 @@ def _meta_fields() -> list[Field]:
         Field(name="readiness_status", dtype=String),
     ]
 
-
-satellite_health_daily = FeatureView(
-    name="satellite_health_daily",
-    entities=[satellite],
-    ttl=timedelta(days=14),
-    schema=[
-        Field(name="samples", dtype=Int64),
-        Field(name="anomaly_samples", dtype=Int64),
-        Field(name="anomaly_density", dtype=Float32),
-        Field(name="health_score", dtype=Float32),
-        Field(name="battery_voltage_drift", dtype=Float32),
-        *_meta_fields(),
-    ],
-    source=_source("source_satellite_health"),
-    tags={"readiness": "demo_only", "use": "pipeline_validation"},
-    description="Synthetic satellite-health demonstrator; never operational evidence.",
-)
-
-mission_operations = FeatureView(
-    name="mission_operations",
-    entities=[mission],
-    ttl=timedelta(days=14),
-    schema=[
-        Field(name="uptime_fraction", dtype=Float32),
-        Field(name="anomaly_count", dtype=Int64),
-        Field(name="operational_state", dtype=String),
-        *_meta_fields(),
-    ],
-    source=_source("source_mission_operations"),
-    tags={"readiness": "blocked", "use": "not_available"},
-)
-
-orbit_stability = FeatureView(
-    name="orbit_stability",
-    entities=[satellite],
-    ttl=timedelta(days=7),
-    schema=[
-        Field(name="altitude_drift_km", dtype=Float32),
-        Field(name="velocity_variance_km2_s2", dtype=Float32),
-        Field(name="decay_rate_km_day", dtype=Float32),
-        *_meta_fields(),
-    ],
-    source=_source("source_orbit_stability"),
-    tags={"readiness": "blocked", "use": "not_available"},
-)
-
-launch_performance_monthly = FeatureView(
-    name="launch_performance_monthly",
-    entities=[launch_provider],
-    ttl=timedelta(days=400),
-    schema=[
-        Field(name="launches", dtype=Int64),
-        Field(name="success_rate", dtype=Float32),
-        Field(name="cadence_per_month", dtype=Float32),
-        Field(name="mean_delay_days", dtype=Float32),
-        *_meta_fields(),
-    ],
-    source=_source("source_launch_performance"),
-    tags={"readiness": "blocked", "use": "not_available"},
-)
-
-space_weather_daily = FeatureView(
-    name="space_weather_daily",
-    entities=[weather_scope],
-    ttl=timedelta(days=7),
-    schema=[
-        Field(name="max_kp_index", dtype=Float32),
-        Field(name="mean_kp_index", dtype=Float32),
-        Field(name="storm_events", dtype=Int64),
-        *_meta_fields(),
-    ],
-    source=_source("source_space_weather"),
-    tags={"readiness": "blocked", "use": "not_available"},
-    description="Candidate weather measures only; source state and telemetry linkage require review.",
-)
 
 wildfire_aoi_daily = FeatureView(
     name="wildfire_aoi_daily",
@@ -202,11 +123,6 @@ vessel_activity_daily = FeatureView(
 )
 
 FEATURE_VIEWS = [
-    satellite_health_daily,
-    mission_operations,
-    orbit_stability,
-    launch_performance_monthly,
-    space_weather_daily,
     wildfire_aoi_daily,
     spectral_index_daily,
     scene_catalog_metadata,
@@ -219,11 +135,6 @@ FEATURE_VIEWS = [
 ]
 
 FEATURE_SERVICES = [
-    FeatureService(
-        name="satellite_health_demo_service",
-        features=[satellite_health_daily],
-        tags={"readiness": "demo_only"},
-    ),
     FeatureService(
         name="eo_scene_discovery_service",
         features=[scene_catalog_metadata],

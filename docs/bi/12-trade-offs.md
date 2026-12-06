@@ -55,17 +55,17 @@ slower publish for a large gain in trust and BI/API parity.
 drill-through; executives get fast aggregates. Trade-off: more dashboards to
 maintain, resolved by the shared certified dataset layer.
 
-## MVP EO/maritime vs simulation-track dashboards
+## EO dashboards vs transferred SSA assets
 
-| Aspect | MVP (real data) | Sim track |
-| --- | --- | --- |
-| Business value | primary | demonstrator |
-| Data realism | real open data | synthetic |
-| Risk | trustworthy | must be labelled |
+The EO repository retains only dashboards backed by active Earth-observation,
+maritime, environmental, or platform-operations products. Spacecraft health,
+launch, and space-weather dashboards were transferred with their supporting
+simulation assets to the separate SSA project.
 
-**Decision:** MVP dashboards are primary; sim dashboards are retained, isolated to
-the `demo` role, and hard-labelled ` sim ` (ADR-09). Trade-off: extra labelling
-discipline to avoid misrepresenting synthetic KPIs.
+**Decision:** Do not retain dashboards whose datasets and serving products were
+removed from this workspace. This avoids broken assets and misleading EO scope;
+the trade-off is that the former demo dashboards are no longer available here.
+See [ADR-BI-08](./13-adr.md).
 
 ## BI tool: Superset vs alternatives
 

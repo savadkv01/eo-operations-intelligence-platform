@@ -7,7 +7,7 @@ PY ?= python
 # In-container runner (hardened spark-master). Override if your project name
 # or container differs: make pipeline-infra SPARK_C=<container>
 SPARK_C ?= space-platform-spark-master-1
-ENTITY  ?= telemetry
+ENTITY  ?= fire
 
 .PHONY: help install install-spark test demo silver gold stream dbt-deps dbt-run dag-check \
         pipeline-infra silver-infra gold-infra stream-infra
@@ -16,7 +16,7 @@ help:
 	@echo "install      - install offline transformation deps (no Spark/Java needed)"
 	@echo "install-spark- install PySpark + dbt-duckdb (needs Java for Spark)"
 	@echo "test         - run offline unit tests (no infra)"
-	@echo "demo         - run infra-free Bronze->Silver->Gold->Features demo"
+	@echo "demo         - run infra-free EO Bronze->Silver->Gold demo"
 	@echo "silver       - run a Spark Bronze->Silver job (needs infra up)"
 	@echo "gold         - run dbt Gold marts (needs Silver Parquet)"
 	@echo "stream       - run the structured streaming job (needs Kafka+Spark)"
@@ -39,7 +39,7 @@ demo:
 	cd .. && $(PY) -m transformation.scripts.run_local_demo --records 60
 
 silver:
-	cd .. && $(PY) -m transformation.batch.bronze_to_silver --entity telemetry
+	cd .. && $(PY) -m transformation.batch.bronze_to_silver --entity $(ENTITY)
 
 stream:
 	cd .. && $(PY) -m transformation.streaming.spark_streaming
@@ -48,7 +48,7 @@ dbt-deps:
 	cd dbt && dbt deps
 
 dbt-run:
-	cd dbt && dbt run --select gold && dbt test --select gold
+	cd dbt && dbt run --select climate && dbt test --select climate
 
 dag-check:
 	cd .. && $(PY) -c "from transformation.orchestration.dags.transformation_pipeline_dag import build_dag; print('DAG import OK:', build_dag())"

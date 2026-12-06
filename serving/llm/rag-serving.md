@@ -51,8 +51,6 @@ Every chunk carries filterable metadata for scoped retrieval and citation:
 
 - Retrieval is filtered by the caller's RBAC scope — sensitive-classified chunks
   are never returned to an unauthorized user (metadata `classification` filter).
-- `track = sim` chunks are only retrieved in the demo assistant context and are
-  labelled as synthetic in the answer.
 - Answers must cite the `source` + key of retrieved chunks; uncited claims are
   suppressed (grounding requirement).
 - Freshness: product-summary chunks are re-embedded after each serving refresh so
@@ -63,7 +61,7 @@ Every chunk carries filterable metadata for scoped retrieval and citation:
 ```mermaid
 flowchart LR
     Q["Analyst question"] --> Emb["Embed query"]
-    Emb --> Ret["Qdrant top-k (RBAC + track filter)"]
+    Emb --> Ret["Qdrant top-k (RBAC filter)"]
     Ret --> P["Prompt assembly (context + citations)"]
     P --> L["Ollama LLM"]
     L --> A["Grounded, cited answer"]

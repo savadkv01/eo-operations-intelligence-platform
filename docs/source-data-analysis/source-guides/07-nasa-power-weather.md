@@ -9,7 +9,7 @@
 | Underlying data | Meteorology from **NASA GMAO GEOS-IT** model assimilation (response `header.sources = ["GEOSIT","POWER"]`, verified 2026-11-14); solar parameters from CERES/FLASHFlux (not requested) |
 | Access | REST `https://power.larc.nasa.gov/api/temporal/daily/point`, **anonymous** |
 | Connector | [`PowerConnector`](../../../ingestion/api/nasa_power.py) |
-| Schedule | `@daily`, 7-day window ([`nasa_power_ingest_dag.py`](../../../ingestion/batch/dags/nasa_power_ingest_dag.py)); full run: one request per configured AOI centroid (15 AOIs) |
+| Schedule | Manual-only; successful date window with a 7-day overlap ([`nasa_power_ingest_dag.py`](../../../ingestion/batch/dags/nasa_power_ingest_dag.py)); one request per configured AOI centroid |
 | Parameters | `T2M`, `RH2M`, `WS2M`, `WD2M`, `PRECTOTCORR` (community `RE`) |
 | Licence | NASA open data |
 | Use cases | Wind context for dust transport (UC-C2); heat/precipitation context for climate indicators (UC-C1) |

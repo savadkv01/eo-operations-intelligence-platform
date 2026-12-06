@@ -9,7 +9,6 @@ rely on; monitoring ([monitoring.md](monitoring.md)) alerts on breaches.
 | --- | --- | --- |
 | MVP daily products (wildfire/flood/vessel/scene/validation) | ≤ 24 h | now − max(`date_key` load time) |
 | Platform daily rollup | ≤ 24 h + 30 min after products | rollup build timestamp |
-| Simulation-Track (sim) | best-effort (demo) | n/a for production SLA |
 
 ## Dashboard Refresh
 
@@ -47,5 +46,3 @@ rely on; monitoring ([monitoring.md](monitoring.md)) alerts on breaches.
 
 - Breaches raise alerts and are triaged via [incidents.md](incidents.md).
 - Freshness beyond SLA returns `503` from `/readyz` (serving marked not-ready).
-- Simulation-Track products carry **no production SLA** and are excluded from
-  availability accounting.

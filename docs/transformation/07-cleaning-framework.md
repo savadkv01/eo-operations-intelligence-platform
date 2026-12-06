@@ -33,7 +33,7 @@ All Silver transforms call the **same primitives** in `cleaning_rules.py`, so "c
 
 ## Outlier Detection
 
-Z-score over a trailing window flags anomalous sensor values without dropping them (telemetry anomalies are signal, not noise — they feed the anomaly-detection feature). Hard physical bounds (e.g. lat ∈ [-90, 90]) are rejections, not flags.
+Statistical outlier checks flag anomalous observations without dropping them when those values remain analytically meaningful. Hard physical bounds (e.g. latitude ∈ [-90, 90]) are rejections, not flags.
 
 ## Cross References
 

@@ -46,9 +46,8 @@ flowchart TB
 bronze/{domain}/{dataset}/ingest_date=YYYY-MM-DD/{source}_{batch_id}.{ext}
 
 examples:
-bronze/telemetry/satellite_health/ingest_date=2026-06-28/spacetrack_000123.json
+bronze/FIRMS/ingest_date=2026-12-05/firms_000123.json
 bronze/earth-obs/sentinel2/ingest_date=2026-06-28/copernicus_000456.tif
-bronze/space-weather/solar_flux/ingest_date=2026-06-28/noaa_000789.csv
 ```
 
 ### Silver / Gold Convention
@@ -57,7 +56,7 @@ silver/{domain}/{table}/             # Iceberg-managed, partitioned by event_dat
 gold/{domain}/{mart}/                # Iceberg or Parquet, partitioned by reporting period
 ```
 
-Domains align with Phase 2 datasets: `telemetry`, `earth-obs`, `space-weather`, `launch`.
+Domains align with the active EO platform: `earth-obs`, `environmental`, `maritime`, and `metadata`.
 
 ## PostgreSQL Schema Design
 
@@ -89,12 +88,12 @@ A single PostgreSQL instance hosts multiple logical schemas, isolating concerns 
 
 - **Catalog**: Iceberg REST catalog (`iceberg-rest`) backed by the `iceberg_catalog` PostgreSQL schema.
 - **Data + metadata files**: stored in the `warehouse` MinIO bucket via the S3 API.
-- **Namespaces** mirror domains: `telemetry`, `earth_obs`, `space_weather`, `launch`.
+- **Namespaces** mirror domains: `earth_obs`, `environmental`, `maritime`, and `metadata`.
 - **Partitioning**: Silver tables partition by `event_date`; Gold marts partition by reporting period.
 - **Snapshots**: Iceberg retains snapshots for time-travel; expiration policy keeps the last N snapshots to cap storage.
 
 ```text
-s3://warehouse/telemetry/satellite_health/
+s3://warehouse/earth_obs/fire_detection/
 ├── metadata/            # Iceberg metadata.json, manifests
 └── data/event_date=.../ # Parquet data files
 ```

@@ -6,22 +6,20 @@ The **pure-Python transformation rules** (cleaning, Silver conformance, Gold agg
 
 > Status: design + reference implementation complete. Infrastructure not yet provisioned — `make test` and `make demo` work today; Spark/dbt/Airflow jobs activate when infra lands.
 
-> **Scope boundary.** The **MVP** covers the six Earth-observation / maritime use
-> cases on real open data (`obs_fire`, `obs_vessel`, `obs_scene`, `obs_index`,
-> `ref_aoi` and their Gold marts). The telemetry / orbit / space-weather
-> transforms are a **post-MVP Simulation Track** on synthetic data — a streaming
-> and anomaly-ML demonstrator, excluded from MVP (see ADR-09).
+> **Scope boundary.** Batch processing covers Earth-observation, maritime and
+> climate data (`obs_fire`, `obs_vessel`, `obs_scene`, `obs_index`, `ref_aoi`
+> and their Gold marts). The existing streaming path awaits replacement in WS-3.
 
 ## Quick Start (offline, no infra)
 
 ```bash
 # from transformation/
 make install     # installs python-dotenv + pytest only
-make test        # 32 offline unit tests
+make test        # offline unit tests
 
 # the demo runs from the repo root so packages resolve without an install:
 cd .. && python -m transformation.scripts.run_local_demo --records 60
-#   -> Bronze -> Silver -> Gold -> Features, writes transformation/output/
+#   -> synthetic EO fire Bronze -> Silver -> Gold, writes transformation/output/
 # (or `make demo`, which cds to the repo root for you)
 ```
 
@@ -34,7 +32,7 @@ transformation/
 ├── cleaning/          cleaning_rules.py, validation_framework.py   (Task 7, 12)
 ├── batch/             bronze_to_silver.py, silver_to_gold.py, aggregation_jobs.py  (Task 3, 4, 9)
 ├── streaming/         spark_streaming.py  (Task 5)
-├── features/          feature_engineering.py  (Task 8)
+├── features/          feature documentation
 ├── geospatial/        spatial_transform.py  (Task 10)
 ├── timeseries/        time_series.py  (Task 11)
 ├── orchestration/     dags/transformation_pipeline_dag.py  (Task 6)
@@ -47,9 +45,9 @@ transformation/
 
 | Engine | Owns | Code |
 | --- | --- | --- |
-| Spark | Bronze→Silver, streaming, features | `batch/`, `streaming/`, `features/` |
-| dbt (DuckDB) | Silver→Gold marts + tests | `dbt/` |
-| Pure-Python rules | canonical logic reused by both | `cleaning/`, `batch/`, `geospatial/`, `timeseries/` |
+| Spark | Bronze→Silver and Gold lakehouse; streaming | `batch/`, `streaming/` |
+| dbt (DuckDB) | Climate Silver→Gold models + tests | `dbt/` |
+| Pure-Python rules | EO and climate transformation logic | `cleaning/`, `batch/`, `geospatial/`, `timeseries/` |
 
 ## Running With Infrastructure (later)
 

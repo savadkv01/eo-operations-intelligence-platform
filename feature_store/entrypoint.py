@@ -18,14 +18,6 @@ def bootstrap() -> None:
 
         print({"gold_sync": sync_enabled_gold_sources()}, flush=True)
 
-    if os.environ.get("FEATURE_STORE_DEMO_SEED", "false").lower() == "true":
-        from feature_store.demo_seed import seed_satellite_health_demo
-
-        print(
-            {"demo_seed_rows": seed_satellite_health_demo()},
-            flush=True,
-        )
-
     repo_path = Path(
         os.environ.get(
             "FEAST_REPO_PATH",

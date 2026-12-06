@@ -8,15 +8,14 @@ is a translation of implemented Superset assets, not an expansion into another
 platform phase and not a migration of the hosted BI service.
 
 The [project entry point](./SpaceMission.pbip) opens one local report with
-**15 dashboard/tab pages**, plus **one data-status page**. It represents all
-**7 implemented dashboards**, **46 unique source charts**, and **48 chart
+**12 dashboard/tab pages**, plus **one data-status page**. It represents all
+**6 implemented dashboards**, **41 unique source charts**, and **43 chart
 placements**; two source charts are reused on other pages.
 
 ```mermaid
 flowchart LR
     Assets["Versioned Superset YAML and certified SQL"] --> Builder["build_report.py"]
     Serving["Read-only serving DuckDB"] --> Builder
-    MinIO["Local MinIO: simulation Gold Parquet"] --> Builder
     Builder --> CSV["Git-ignored certified CSV snapshots"]
     Builder --> PBIP["Versioned PBIP / PBIR / semantic model"]
     CSV --> Desktop["Power BI Desktop Import"]
@@ -39,7 +38,6 @@ annotations. No new business KPI definitions are introduced.
 | Imagery & Catalog Quality | Overview |
 | Air Quality & Dust | Air Quality; Dust; Details |
 | Climate Indicators | Temperature & Water; Vegetation & Land; Details |
-| Simulation Track | Satellite; Launch; Weather, retaining source `sim` chart labels |
 | Weather, real climate data | Overview |
 | Additional operational information | Data status: row counts, availability, date coverage, export timestamp |
 
@@ -78,11 +76,7 @@ Then select **Home > Refresh** in Desktop. Do not run a Power BI refresh while
 the exporter is replacing the CSV files.
 
 - The exporter reads the existing serving database; it does not build or modify it.
-- Simulation datasets use the existing MinIO Gold paths. The default host endpoint
-  is `localhost:9000`, not the Docker-internal `minio:9000`.
-- Credentials are read from environment variables or the existing local
-  infrastructure env file, never copied into report definitions.
-- `--minio-endpoint`, `--database`, and `--env-file` override these locations.
+- `--database` overrides the serving DuckDB location.
 - A failed query aborts export; unavailable datasets are not silently replaced
   with empty data. A successfully queried zero-row source is explicitly marked
   **EMPTY SOURCE**, with a console warning.
@@ -103,8 +97,8 @@ Close the project in Desktop before rebuilding:
 **A rebuild overwrites generated report and semantic-model definitions.** Save
 intentional Desktop edits separately before running it. A rebuild is appropriate
 when Superset assets change; `--refresh-only` is appropriate when only data changes.
-If dashboards or charts have been removed upstream, generate to a fresh
-`--output` directory rather than retaining obsolete generated pages.
+The generated project should be rebuilt after dashboards or charts are removed
+upstream so its report pages and semantic model match the current source assets.
 
 ## Save as PBIX
 
@@ -125,12 +119,11 @@ a PBIP or JSON file does not produce a valid PBIX.
 | --- | --- |
 | Calendar heatmaps | Native month/day matrices replace both heatmap placements. Values are preserved; custom heatmap colouring is not implemented. |
 | Time defaults | Source last-30/90-day windows become explicit UTC bounds fixed when the report is built. They do not slide on snapshot-only refresh. Edit/remove the page filter to widen the window or roll it forward. |
-| Date controls | The common date table filters date-bearing products. Monthly launch data has no day-date relationship, matching its source month-key grain. |
+| Date controls | The common date table filters date-bearing products. |
 | AOI controls | Slicers target the dataset declared in the source native filter. They are not automatically propagated to unrelated products. |
 | Detail tables | Native Power BI table interaction replaces Superset-specific pagination and row limits; full certified snapshots are available. Identical duplicate raw rows can be grouped by native tables. |
 | Multi-table interaction | A shared date table is provided; no speculative cross-product joins or new business relationships are added. |
 | Metrics | Existing means, ratios, and counts retain source aggregation semantics, including source averaging of daily means. Do not substitute different weighted formulas locally. |
-| Empty launch data | Zero rows are legitimate source availability, not fabricated launch results. Its visuals stay empty until the existing source is populated. |
 | Security | Local snapshots and report files expose the included datasets to anyone with file access. Superset roles, RLS, and audit enforcement are **not** carried over. This is not a role-restricted sharing artifact. |
 | Scheduling | Manual snapshot export plus Desktop refresh; no cloud gateway, automated subscriptions, or alert migration is configured. |
 | Laptop memory | Power BI imports another copy of selected data. Current snapshots are small; large future products require bounded/aggregated serving contracts. |
@@ -159,11 +152,11 @@ without schema downloads.
 
 | Acceptance measure | Target |
 | --- | --- |
-| Implemented dashboard coverage | 7 / 7 |
-| Unique chart coverage | 46 / 46 |
-| Chart placements | 48 |
-| Certified datasets represented | 15 / 15 |
-| Report pages | 15 translated pages + 1 data-status page |
+| Implemented dashboard coverage | 6 / 6 |
+| Unique chart coverage | 41 / 41 |
+| Chart placements | 43 |
+| Certified datasets represented | 13 / 13 |
+| Report pages | 12 translated pages + 1 data-status page |
 | Silent missing-data substitutions | 0 |
 | Source SQL mutation | 0 |
 | Runtime acceptance | Desktop opens project, refreshes successfully, and renders all pages without errors |
@@ -171,7 +164,10 @@ without schema downloads.
 Schema validation and unit tests do not alone prove Desktop rendering or DAX
 engine parity. Inspect the refreshed report before sharing or relying on it.
 
-### Verified in the installed Desktop
+### Previously verified in the installed Desktop
+
+The following baseline evidence describes the pre-realignment report and is not
+acceptance evidence for the current six-dashboard scope.
 
 - **14 focused tests passed** and **94 project files passed Microsoft schema validation**.
 - The project opened after correcting model-wide measure-name uniqueness.
@@ -181,9 +177,7 @@ engine parity. Inspect the refreshed report before sharing or relying on it.
 - All **16 page tabs** were selected in Desktop; accessibility checks detected
   no data-loading or visual-rendering error messages. The Executive canvas was
   also inspected visually.
-- Null-valued KPIs and zero-row launch data were retained rather than substituted
-  with invented values. These are not indications that every upstream data
-  product is complete.
+- Null-valued KPIs were retained rather than substituted with invented values.
 - A PBIX has not been generated; use the Desktop save instructions above.
 
 ## Glossary

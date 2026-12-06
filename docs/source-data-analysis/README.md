@@ -1,6 +1,6 @@
-# Phase 5 - Source Data Analysis
+# Phase 5 - Earth Observation Source Data Analysis
 
-Deep technical analysis of all data sources for the Space Mission Data & AI Platform. This phase covers data structure, behavior, limitations, and usability — not ingestion or architecture design.
+Deep technical analysis of candidate data sources for the Earth Observation Operations Intelligence platform. This phase covers data structure, behavior, limitations, and usability — not ingestion or architecture design.
 
 ## Documents
 
@@ -37,6 +37,11 @@ state separately from the historical Phase 5 catalog.
 ## Scope Note
 
 The original Phase 5 analysis is documentation only. The explicitly authorized
-readiness remediation is tracked separately in documents 15-16; it does not
+readiness remediation is tracked separately in documents 15-17; it does not
 advance to climate feature materialization or model training. Sources and
 bounded verification remain feasible on a 16 GB RAM laptop.
+
+SSA source candidates are retained as historical analysis, not active EO scope.
+Inventory entries 14, 20, and 44 are explicitly marked as transferred; the
+SWPC, CelesTrak, and simulation source guides were moved to the separate SSA
+project.

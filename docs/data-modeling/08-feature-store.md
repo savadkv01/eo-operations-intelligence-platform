@@ -10,9 +10,6 @@ Conceptual feature store sourcing from Silver/Gold; Feast-style offline+online s
 
 | Group | Features |
 | --- | --- |
-| Satellite health | temp_mean, voltage_var, anomaly_7d, uptime |
-| Orbit stability | alt_drift, vel_var, decay_rate |
-| Weather impact | kp_lag, flux_max, exposure_hr |
 | EO fire risk | ndvi, dryness, frp_trend, weather_idx |
 | EO spectral index | ndvi_mean, ndwi_mean, nbr_mean, valid_pixel_fraction (from Silver `obs_index`) |
 
@@ -25,7 +22,7 @@ Conceptual feature store sourcing from Silver/Gold; Feast-style offline+online s
 
 ## Reuse Strategy
 
-- Entity keys = `sat_key`, `geo_key`; point-in-time joins prevent leakage; features versioned + documented for reuse across models.
+- Satellite, orbit, and space-weather feature groups were transferred to the separate SSA project. Active feature sources use EO and environmental entities; point-in-time joins prevent leakage.
 
 ## Cross References
 

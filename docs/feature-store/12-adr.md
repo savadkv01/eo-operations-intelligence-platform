@@ -2,7 +2,7 @@
 
 ## ADR-FS-001 — Use Feast for feature definitions and retrieval
 
-**Status:** Accepted  
+**Status:** Accepted
 **Decision:** Use open-source Feast for registry, entities, feature views,
 historical retrieval, and online materialization.  
 **Why:** Reuse a standard feature-store contract and PIT join implementation.  
@@ -14,7 +14,7 @@ pin the version and validate actual offline/online paths.
 
 ## ADR-FS-002 — PostgreSQL hosts offline, online, and registry
 
-**Status:** Accepted  
+**Status:** Accepted
 **Decision:** Reuse the current PostgreSQL instance/schema for Feast's
 PostgreSQL offline store, online store, and SQL registry.  
 **Why:** No new backend container and a consistent laptop footprint.  
@@ -25,7 +25,7 @@ automatic and must be governed operationally.
 
 ## ADR-FS-003 — Read curated Gold products, never raw ingestion
 
-**Status:** Accepted  
+**Status:** Accepted
 **Decision:** Source selected Feast inputs from existing Gold Parquet. The
 bounded catalog sync is a transport into a Feast-readable Postgres source table,
 not new ingestion or a second business transformation.  
@@ -37,7 +37,7 @@ be refreshable/reconciled.
 
 ## ADR-FS-004 — Gate registration from materialization and serving
 
-**Status:** Accepted  
+**Status:** Accepted
 **Decision:** Register candidate FeatureViews for visibility but use the
 readiness manifest to skip blocked views and reject their online requests.  
 **Why:** Keeps the intended feature catalog visible without turning incomplete
@@ -49,7 +49,7 @@ evidence; registration alone has no authorization meaning.
 
 ## ADR-FS-005 — Keep synthetic materialization isolated and labeled
 
-**Status:** Accepted  
+**Status:** Accepted
 **Decision:** Seed a clearly labeled satellite-health demo only to exercise
 registration/materialization/serving. Keep it separate from real-source rows
 and restrict it to pipeline validation.  
@@ -60,7 +60,7 @@ mix demo rows into real feature views (misleading).
 
 ## ADR-FS-006 — Use batch materialization on the existing scheduler
 
-**Status:** Accepted  
+**Status:** Accepted
 **Decision:** Provide explicit incremental/backfill jobs and an hourly
 Airflow DAG, triggering the same readiness-gated materialization service.  
 **Why:** Current products are batch-oriented and local resources are limited;
@@ -73,7 +73,7 @@ The schedule requires the feature-store profile and a configured secret token.
 
 ## ADR-FS-007 — Expose a readiness-aware local serving boundary
 
-**Status:** Accepted  
+**Status:** Accepted
 **Decision:** Wrap Feast online retrieval with readiness, freshness, short
 cache, and explicitly degraded fallback metadata. Bind host access to loopback.  
 **Why:** Prevent blocked views from being consumed and make stale fallback
@@ -82,3 +82,19 @@ observable.
 release gate); add Redis (extra service).  
 **Trade-off:** Process-local cache is not shared and the service is not a
 general-purpose platform API.
+
+## ADR-FS-008 — Remove Synthetic Satellite Demo from the EO Repository
+
+**Status:** Accepted
+**Decision:** Remove synthetic satellite-health feature seeding and satellite,
+mission, orbit, launch, and space-weather feature contracts from this
+repository. Keep the historical ADR-FS-005 unchanged; its demo scope was
+transferred with the SSA project.
+**Why:** The EO repository no longer owns spacecraft-operation use cases, and
+synthetic demo rows are not needed to validate its restricted catalog metadata
+path.
+**Alternatives:** Keep the demo as a generic Feast fixture (preserves an
+unrelated product concept); silently remove the accepted decision (loses
+decision history).
+**Trade-off:** This repository no longer demonstrates spacecraft feature
+materialization; the SSA project owns that capability.

@@ -98,9 +98,6 @@ docker compose ... exec superset \
   a DuckDB attached-database takes its catalog name from the file basename, so a
   file named `serving.duckdb` would create a catalog `serving` that collides with
   the `serving` *schema* ("Ambiguous reference to catalog or schema serving").
-- S3/MinIO credentials for the `sim` datasets' `httpfs` reads are provided via the
-  connection's `engine_params.connect_args.config` from environment variables —
-  **no secrets are committed** (placeholders use `${...}`).
 - RBAC roles (`exec`, `ops_eo`, `ops_maritime`, `steward`, `ai`, `demo`) and RLS
   filters are defined in [`../../serving/security.md`](../../serving/security.md)
   and applied post-import via `superset` CLI (documented in
@@ -111,21 +108,18 @@ docker compose ... exec superset \
 This bundle imports live end-to-end via `POST /api/v1/assets/import/` (full
 databases + datasets + charts + dashboards bundle, `type: assets` in
 `metadata.yaml` — NOT the single-dashboard `/api/v1/dashboard/import/` endpoint,
-which rejects `type: assets` bundles). The connection, all 15 certified
-datasets, 46 charts, and 7 dashboards import and render: Executive + Earth
+which rejects `type: assets` bundles). The connection, all 13 certified
+datasets, 41 charts, and 6 dashboards import and render: Executive + Earth
 Observation (each with an Overview tab and a Details tab of raw drill-down
 tables), Imagery & Catalog Quality (previously-uncharted `scene_catalog` /
-`catalog_quality` datasets), Simulation Track (`sat_health` /
-`launch_monthly` / `weather_impact`, tabbed Satellite/Launch/Weather), and the
-**Phase 12b climate set**: Air Quality & Dust, Climate Indicators, the promoted
-real-data Weather dashboard, and the Executive climate KPI tiles (datasets
+`catalog_quality` datasets), and the **Phase 12b climate set**: Air Quality &
+Dust, Climate Indicators, the Weather dashboard, and the Executive climate KPI tiles (datasets
 `air_quality_daily` / `dust_event_daily` / `climate_indicator_daily` /
 `vegetation_health_daily` / `climate_daily` over the certified 11b products).
 Verified
-via `POST /api/v1/chart/data` and live dashboard render — both the baked
-`serving_*` tables and the `s3://gold` httpfs `sim` datasets return rows.
-`flood_daily` and `launch_monthly` currently have 0 rows in this environment
-(no NDWI/launch source ingested yet) but the charts and datasets are fully
+via `POST /api/v1/chart/data` and live dashboard render — the baked
+`serving_*` tables return rows. `flood_daily` currently has 0 rows in this
+environment (no NDWI source ingested yet) but its charts and dataset are fully
 wired and will populate once that data lands. Remaining dashboard ideas in
 [`../dashboards/`](../dashboards/) (e.g. Platform Operations) need a metrics
 source Superset can't reach via the DuckDB connection (Prometheus/Airflow) and

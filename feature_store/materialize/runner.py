@@ -37,11 +37,6 @@ class MaterializationResult:
 
 def _view_table(view_name: str) -> str:
     return {
-        "satellite_health_daily": "source_satellite_health",
-        "mission_operations": "source_mission_operations",
-        "orbit_stability": "source_orbit_stability",
-        "launch_performance_monthly": "source_launch_performance",
-        "space_weather_daily": "source_space_weather",
         "wildfire_aoi_daily": "source_wildfire_aoi_daily",
         "spectral_index_daily": "source_spectral_index_daily",
         "scene_catalog_metadata": "source_scene_catalog",
@@ -105,7 +100,6 @@ def materialize_eligible(
     end_date: datetime | None = None,
     incremental: bool = False,
 ) -> list[MaterializationResult]:
-    allow_demo = os.environ.get("FEATURE_STORE_DEMO_SEED", "false").lower() == "true"
     allow_restricted = (
         os.environ.get("FEATURE_STORE_ALLOW_RESTRICTED", "false").lower() == "true"
     )
@@ -114,7 +108,6 @@ def materialize_eligible(
         readiness = FEATURE_READINESS[view.name]
         if not may_materialize(
             readiness.status,
-            allow_demo=allow_demo,
             allow_restricted=allow_restricted,
         ):
             results.append(

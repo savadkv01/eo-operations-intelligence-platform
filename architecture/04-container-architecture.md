@@ -109,7 +109,7 @@ flowchart TB
 
 ### Monitoring Layer (Prometheus / Grafana / OpenTelemetry)
 - **Responsibility:** collect metrics, logs, and traces; evaluate alert conditions.
-- **Inputs:** telemetry from all services.
+- **Inputs:** service health, pipeline events, and operational metrics.
 - **Outputs:** dashboards and alerts.
 
 ## Container Interaction Summary

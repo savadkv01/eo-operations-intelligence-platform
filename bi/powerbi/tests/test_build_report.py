@@ -36,6 +36,17 @@ def test_numeric_case_guards_sql_null_semantics() -> None:
     assert "NOT ISBLANK('weather'[kp]) &&" in expression
 
 
+def test_nullable_boolean_case_preserves_sql_null_semantics() -> None:
+    expression = builder.metric_dax(
+        "flood_daily",
+        "AVG(CASE WHEN flood_flag THEN 1.0 WHEN NOT flood_flag THEN 0.0 END)",
+    )
+    assert expression == (
+        "AVERAGEX('flood_daily', IF(ISBLANK('flood_daily'[flood_flag]), BLANK(), "
+        "IF('flood_daily'[flood_flag], 1.0, 0.0)))"
+    )
+
+
 def test_unsupported_metrics_fail_explicitly() -> None:
     with pytest.raises(ValueError, match="Unsupported certified metric"):
         builder.metric_dax("table", "SUM(a) / SUM(b)")
@@ -81,13 +92,13 @@ def test_all_checked_in_metrics_and_chart_types_translate(tmp_path: Path) -> Non
     }
     columns["ReportDate"] = [("Date", "DATE"), ("Month", "VARCHAR"), ("Day", "INTEGER")]
     model, measures = builder.make_model(source, columns, tmp_path / "data")
-    assert len(model["model"]["tables"]) == 17
+    assert len(model["model"]["tables"]) == 14
     names = [measure["name"] for table in model["model"]["tables"] for measure in table.get("measures", [])]
     assert len(names) == len(set(names)), "Desktop requires model-wide unique measure names"
     coverage = builder.make_report(source, measures, tmp_path)
     assert {item["chart_uuid"] for item in coverage} == set(source["charts"])
-    assert len({item["dashboard"] for item in coverage}) == 7
-    assert len({item["page"] for item in coverage}) == 15
+    assert len({item["dashboard"] for item in coverage}) == 6
+    assert len({item["page"] for item in coverage}) == 12
     assert sum(bool(item["deviation"]) for item in coverage) == 2
 
 
@@ -118,3 +129,20 @@ def test_failed_export_does_not_replace_previous_snapshots(tmp_path: Path) -> No
         builder.build(tmp_path / "missing.duckdb", output, tmp_path / ".env", "localhost:9000")
     assert (marker / "original.csv").read_text(encoding="utf-8") == "unchanged"
     assert not list(output.glob("powerbi-export-*"))
+
+
+def test_rebuild_prunes_pages_removed_from_source(tmp_path: Path) -> None:
+    pages = tmp_path / "pages"
+    pages.mkdir()
+    (pages / "pages.json").write_text(
+        '{"pageOrder": ["current", "DataStatus"]}', encoding="utf-8"
+    )
+    (pages / "current").mkdir()
+    (pages / "DataStatus").mkdir()
+    (pages / "obsolete-simulation").mkdir()
+
+    builder.prune_obsolete_pages(pages)
+
+    assert {path.name for path in pages.iterdir()} == {
+        "pages.json", "current", "DataStatus"
+    }

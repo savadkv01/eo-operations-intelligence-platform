@@ -186,8 +186,8 @@ def timed(logger: StageRunLogger, unit_name: str) -> Iterator[dict[str, Any]]:
 
     Usage::
 
-        with timed(logger, "SWPC") as result:
-            out = run_connector_to_bronze(SwpcConnector())
+        with timed(logger, "FIRMS") as result:
+            out = run_connector_to_bronze(FirmsConnector())
             result["rows"] = out["records"]
             result.update(out)
     """

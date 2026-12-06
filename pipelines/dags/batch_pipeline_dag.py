@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import os
 import shlex
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 try:
     from airflow import DAG
@@ -40,6 +40,7 @@ except Exception:  # noqa: BLE001 - optional dependency, see make dag-check
     _AIRFLOW = False
 
 from pipelines.common.run_logger import StageRunLogger
+from pipelines.common.watermarks import record_successful_window, resolve_date_window
 
 DEFAULT_ARGS = {
     "owner": "data-platform",
@@ -57,7 +58,7 @@ _SUBMIT = (
     " --conf spark.driver.host=localhost --conf spark.driver.bindAddress=127.0.0.1"
 )
 
-SILVER_ENTITIES = ["telemetry", "orbit", "space_weather", "fire", "vessel", "maritime", "scene", "index"]
+SILVER_ENTITIES = ["fire", "vessel", "maritime", "scene", "index"]
 CLIMATE_SILVER_ENTITIES = ["air_quality", "aerosol", "atmos_column", "wind"]
 
 # Gold mart names (transformation/batch/gold_lakehouse.py build_marts() keys).
@@ -67,14 +68,11 @@ GOLD_MARTS = [
     "fact_scene_catalog", "kpi_eo_daily", "kpi_aoi_validation", "ref_aoi",
     "fact_air_quality_daily", "fact_dust_event_daily",
     "fact_climate_indicator_daily", "fact_vegetation_health_daily",
-    "fact_sat_health", "kpi_launch_monthly", "fact_weather_impact",
 ]
 
 # Serving dbt model names (serving/dbt/models/**/*.sql) — matches the 16
 # models built by `dbt run` (semantic views + serving tables + serving_agg
-# materialized rollups). serving_sat_health/launch_monthly/weather_impact are
-# NOT dbt models (those are the pure-Python serving/marts/serving_marts.py
-# sim-track builders, ADR-SV-01) — not logged here.
+# materialized rollups).
 SERVING_MODELS = [
     "serving_aoi_validation", "serving_scene_catalog", "serving_vessel_activity",
     "serving_air_quality_daily", "serving_climate_indicator_daily",
@@ -86,7 +84,7 @@ SERVING_MODELS = [
 ]
 
 # Zero rows from a source or mart is an availability state, not a measured
-# negative (e.g. zero FIRMS records != no fires; empty launch mart != zero launches).
+# negative (e.g. zero FIRMS records != no fires).
 _EMPTY_UNIT_DETAILS = {
     "data_availability": "unavailable",
     "interpretation": "zero rows is not evidence of absence",
@@ -118,30 +116,58 @@ def _stage_logger(stage: str, context) -> StageRunLogger:
 def _run_ingestion(**context) -> dict:
     logger = _stage_logger("ingestion", context)
     logger.start()
+    conf = context["dag_run"].conf or {}
+
+    def resolve_window(unit_name: str, initial_days: int, overlap_days: int,
+                       end_lag_days: int) -> tuple[date, date]:
+        window = resolve_date_window(
+            "ingestion", unit_name, initial_days=initial_days,
+            overlap_days=overlap_days, end_lag_days=end_lag_days,
+            start_override=conf.get("start"), end_override=conf.get("end"),
+        )
+        return window.start, window.end
+
     try:
         from ingestion.scripts.run_full_batch_ingest import main as ingest_all
-        results = ingest_all()
+        results = ingest_all(window_resolver=resolve_window)
     except Exception as exc:  # noqa: BLE001
         logger.finish(status="FAILED", error=str(exc))
         raise
 
-    for unit_name, result in results.items():
-        if isinstance(result, dict) and "error" in result:
-            logger.log_unit(unit_name, status="FAILED", error=str(result["error"]))
-        else:
-            details = {"batch_id": result.get("batch_id"), "key": result.get("key")}
+    try:
+        for unit_name, result in results.items():
+            if isinstance(result, dict) and "error" in result:
+                logger.log_unit(unit_name, status="FAILED", error=str(result["error"]))
+                continue
+
+            details = {
+                "batch_id": result.get("batch_id"),
+                "key": result.get("key"),
+                "keys": result.get("keys"),
+                "window_start": result.get("window_start"),
+                "window_end": result.get("window_end"),
+                "watermark_unit": result.get("watermark_unit", unit_name),
+                "watermark_advanced": result.get("coverage") != "capped",
+            }
             if result.get("coverage"):
                 details["coverage"] = result["coverage"]
             if result.get("coverage_notes"):
                 details["coverage_notes"] = result["coverage_notes"]
             if not result.get("records"):
                 details.update(_EMPTY_UNIT_DETAILS)
+            if (result.get("window_start") and result.get("window_end")
+                    and result.get("coverage") != "capped"):
+                record_successful_window(
+                    "ingestion", result.get("watermark_unit", unit_name),
+                    result["window_start"], result["window_end"],
+                    run_id=context["run_id"],
+                )
             logger.log_unit(
-                unit_name,
-                status="SUCCESS",
-                rows=result.get("records"),
-                details=details,
+                unit_name, status="SUCCESS", rows=result.get("records"), details=details,
             )
+    except Exception as exc:
+        logger.finish(status="FAILED", error=str(exc))
+        raise
     # Stage itself succeeds even if individual sources failed/produced 0 rows —
     # mirrors run_full_batch_ingest.py's existing tolerant, per-source design.
     logger.finish(status="SUCCESS")
@@ -344,10 +370,10 @@ def build_dag() -> "DAG | None":
             t_finish = PythonOperator(task_id="finish", python_callable=_transformation_finish)
 
             # IMPORTANT: chain every Spark job STRICTLY sequentially. All of these
-            # exec into the SAME spark-master container (2g mem_limit, local[*]);
+            # exec into the SAME spark-master container (4g mem_limit, local[*]);
             # running Silver entities concurrently (the naive "list of independent
-            # tasks" pattern) starves that single JVM and OOMs it (verified live:
-            # 10 concurrent spark-submits pinned the container at 99.99% of 2GiB).
+            # tasks" pattern) starves that single JVM. A prior 2g run pinned the
+            # container at 99.99% of its limit with 10 concurrent spark-submits.
             # This mirrors the documented constraint already followed by
             # transformation/scripts/run_pipeline.sh ("Run entities ONE at a time").
             all_chains = silver_chains + climate_chains

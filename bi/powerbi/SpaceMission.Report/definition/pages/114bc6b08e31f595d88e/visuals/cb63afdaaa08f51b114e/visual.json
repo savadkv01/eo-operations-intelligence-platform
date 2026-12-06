@@ -2,9 +2,9 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
   "name": "cb63afdaaa08f51b114e",
   "position": {
-    "x": 640,
-    "y": 104,
-    "width": 604,
+    "x": 640.0,
+    "y": 104.0,
+    "width": 604.0,
     "height": 310,
     "z": 3,
     "tabOrder": 3
@@ -112,6 +112,34 @@
               },
               "queryRef": "vessel_activity.review_priority",
               "nativeQueryRef": "review_priority"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "vessel_activity"
+                    }
+                  },
+                  "Property": "signal_basis"
+                }
+              },
+              "queryRef": "vessel_activity.signal_basis",
+              "nativeQueryRef": "signal_basis"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "vessel_activity"
+                    }
+                  },
+                  "Property": "domain_review_status"
+                }
+              },
+              "queryRef": "vessel_activity.domain_review_status",
+              "nativeQueryRef": "domain_review_status"
             }
           ]
         }

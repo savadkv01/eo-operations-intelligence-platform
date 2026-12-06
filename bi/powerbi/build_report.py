@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 from datetime import date, datetime, timedelta, timezone
@@ -72,6 +73,21 @@ def metric_dax(table: str, expression: str) -> str:
     simple = re.fullmatch(r"(SUM|AVG|MAX|MIN)\s*\(\s*(\w+)\s*\)", expression, re.I)
     if simple:
         return f"{AGGREGATES[simple[1].upper()]}({dax_column(table, simple[2])})"
+    nullable_boolean = re.fullmatch(
+        r"(SUM|AVG)\s*\(\s*CASE\s+WHEN\s+(\w+)\s+THEN\s+"
+        r"(-?\d+(?:\.\d+)?)\s+WHEN\s+NOT\s+\2\s+THEN\s+"
+        r"(-?\d+(?:\.\d+)?)\s+END\s*\)",
+        expression,
+        re.I,
+    )
+    if nullable_boolean:
+        function, column, yes, no = nullable_boolean.groups()
+        condition = dax_column(table, column)
+        iterator = "SUMX" if function.upper() == "SUM" else "AVERAGEX"
+        return (
+            f"{iterator}('{table}', IF(ISBLANK({condition}), BLANK(), "
+            f"IF({condition}, {yes}, {no})))"
+        )
     case = re.fullmatch(
         r"(SUM|AVG)\s*\(\s*CASE\s+WHEN\s+(\w+)(?:\s*(>=|>|=|<=|<)\s*"
         r"(-?\d+(?:\.\d+)?))?\s+THEN\s+(-?\d+(?:\.\d+)?)\s+ELSE\s+"
@@ -581,6 +597,14 @@ def make_report(
     return coverage
 
 
+def prune_obsolete_pages(report_pages: Path) -> None:
+    page_order = json.loads((report_pages / "pages.json").read_text(encoding="utf-8"))["pageOrder"]
+    active_pages = set(page_order)
+    for path in report_pages.iterdir():
+        if path.is_dir() and path.name not in active_pages:
+            shutil.rmtree(path)
+
+
 def build(database: Path, output: Path, env_file: Path, endpoint: str, refresh_only: bool = False) -> None:
     source = assets()
     output.mkdir(parents=True, exist_ok=True)
@@ -614,6 +638,8 @@ def build(database: Path, output: Path, env_file: Path, endpoint: str, refresh_o
                 target = output / path.relative_to(staging)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(path, target)
+        if not refresh_only:
+            prune_obsolete_pages(output / REPORT / "definition" / "pages")
     empty = [item["dataset"] for item in status if item["state"] == "EMPTY SOURCE"]
     if empty:
         print("WARNING: empty source datasets: " + ", ".join(empty), file=sys.stderr)

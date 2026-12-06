@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Normalize coordinates, build spatial keys, reconstruct orbit ground tracks, and prepare spatial joins for the Earth-observation and orbit datasets.
+Normalize coordinates, build spatial keys, and prepare AOI and grid-based joins for Earth-observation and environmental datasets.
 
 ## Coordinate Transformation Strategy
 
@@ -20,22 +20,11 @@ Code: [transformation/geospatial/spatial_transform.py](../../transformation/geos
 
 ## Spatial Normalization
 
-A 0.25° grid (~27 km at the equator) keeps marts compact while preserving useful resolution. Every orbit/observation row gets `grid_lat`, `grid_lon`, `geo_key` for deterministic geospatial grouping.
-
-## Orbit Path Reconstruction
-
-Ordered ground-track points are connected with great-circle (haversine) segments to compute path length and ground speed (`reconstruct_path_length_km`, `haversine_km`) — inputs to orbit features (see [08-feature-engineering.md](08-feature-engineering.md)).
-
-```mermaid
-flowchart LR
-    P["orbit points (lat, lon, ts)"] --> N["normalize WGS84 + geo_key"]
-    N --> H["haversine segments"]
-    H --> L["path length / ground speed"]
-```
+A 0.25° grid (~27 km at the equator) keeps marts compact while preserving useful resolution. Spatial observations receive deterministic grid keys for aggregation and AOI attribution.
 
 ## Geospatial Joins (conceptual)
 
-EO observations and orbit footprints join on `geo_key` (grid-cell equality) for the offline/laptop path. At cluster scale, true polygon/point joins use **Spark + Apache Sedona** (H3/geohash indexing) — the `geo_key` design degrades gracefully to that without schema change.
+EO observations join on AOI and grid keys for the offline/laptop path. At cluster scale, true polygon/point joins can use Spark + Apache Sedona without changing the platform's region and AOI contracts.
 
 ## Cross References
 

@@ -1,5 +1,5 @@
 dashboard_title: "Weather & Climate — Real"
-description: "Promoted from the sim space-weather demo to real climate/air-quality products (11b)."
+description: "Climate and air-quality products from certified serving datasets."
 slug: weather
 certified_by: "Air-Quality Lead"
 css: ""
@@ -10,7 +10,7 @@ metadata:
   color_scheme: supersetColors
   refresh_frequency: 3600
   default_filters: "{}"
-  # RBAC: granted to `ops_climate`, `ops_airquality` (+ `exec` read). Real data — no `sim` tag.
+  # RBAC: granted to `ops_climate`, `ops_airquality` (+ `exec` read).
   native_filter_configuration:
     - id: NF_time
       name: "Time range"

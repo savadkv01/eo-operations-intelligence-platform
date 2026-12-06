@@ -44,8 +44,6 @@ Dashboards are grouped by **audience**, each mapped to an RBAC role.
 
 ### AI Dashboards
 - Feature freshness and offline dataset row counts.
-- Simulation-Track: satellite health status distribution, launch success trend
-  (clearly labelled `sim`).
 
 ## KPI Management
 
@@ -62,8 +60,7 @@ Dashboards are grouped by **audience**, each mapped to an RBAC role.
 | `ops_eo` | Operations (EO) | wildfire, flood, validation |
 | `ops_maritime` | Operations (Maritime) | vessel activity |
 | `steward` | Engineering | scene catalog, catalog quality |
-| `ai` | AI | feature/offline datasets, sim marts |
-| `demo` | Simulation-Track | satellite/launch/weather (sim) |
+| `ai` | AI | feature/offline datasets |
 
 Row-level security policies restrict `ops_maritime` to maritime datasets, etc.
 (see [../security.md](../security.md)).

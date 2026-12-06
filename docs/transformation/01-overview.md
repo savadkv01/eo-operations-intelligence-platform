@@ -44,13 +44,12 @@ flowchart LR
 | Bronze | Ingestion | Raw, immutable, replayable | Kafka/Airflow writers |
 | Silver | Transformation | Cleaned, typed, deduplicated, conformed | Spark (batch + streaming) |
 | Gold | Transformation | Aggregated, business KPIs, dashboard-shaped | dbt (SQL) on Silver |
-| Features | Transformation | Reusable ML features keyed by (entity, ts) | Spark + pure-Python rules |
 
 ## Batch vs Streaming Strategy
 
 | Path | Use | Latency | Code |
 | --- | --- | --- | --- |
-| Streaming | telemetry, orbit, space weather near-real-time rollups | seconds | [transformation/streaming/](../../transformation/streaming/spark_streaming.py) |
+| Streaming | FIRMS fire detections grouped by AOI and event-time window | Event-driven demonstration; source publication may lag by hours | [transformation/streaming/](../../transformation/streaming/spark_streaming.py) |
 | Batch | daily Silver conformance, Gold marts, features, backfills | minutes → daily | [transformation/batch/](../../transformation/batch/) |
 
 Both paths reuse the **same pure-Python transformation rules**, so streaming and batch produce identical semantics (no logic drift).
@@ -71,7 +70,6 @@ Both paths reuse the **same pure-Python transformation rules**, so streaming and
 | Cleaning rules | [transformation/cleaning/cleaning_rules.py](../../transformation/cleaning/cleaning_rules.py) |
 | Bronze→Silver | [transformation/batch/bronze_to_silver.py](../../transformation/batch/bronze_to_silver.py) |
 | Silver→Gold | [transformation/batch/silver_to_gold.py](../../transformation/batch/silver_to_gold.py) |
-| Features | [transformation/features/feature_engineering.py](../../transformation/features/feature_engineering.py) |
 | Streaming | [transformation/streaming/spark_streaming.py](../../transformation/streaming/spark_streaming.py) |
 | Orchestration | [transformation/orchestration/dags/](../../transformation/orchestration/dags/transformation_pipeline_dag.py) |
 | dbt Gold | [transformation/dbt/](../../transformation/dbt/) |

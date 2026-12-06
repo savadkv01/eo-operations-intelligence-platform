@@ -1,17 +1,15 @@
-# Ingestion Layer
+# Earth-Observation Ingestion Layer
 
-Phase 8 implementation of the Space Mission Data & AI Platform ingestion layer:
-streaming (Kafka), batch (Airflow), API + file connectors, a synthetic data
-generation system, ingestion-time data quality, and the Bronze landing zone.
+Phase 8 implementation of the Earth-observation platform ingestion layer:
+FIRMS streaming (Kafka), batch (Airflow), API + file connectors,
+ingestion-time data quality, and the Bronze landing zone.
 
 > Open-source only · fits a 16 GB laptop · no secrets in code.
 
 > **Scope boundary.** Real-data MVP connectors (`api/nasa_firms`, `api/gfw`,
 > `api/sentinelhub`, `api/sentinelhub_stats`, `api/earthdata`, `api/landsat`,
-> `file/` EMS) power the Earth-observation / maritime use cases. The
-> `simulation/` telemetry/orbit/space-weather generators feed the **post-MVP
-> Simulation Track** (synthetic data), excluded from MVP — see ADR-09 in
-> [docs/data-modeling/17-adr.md](../docs/data-modeling/17-adr.md).
+> `file/` EMS) power the Earth-observation / maritime use cases. The streaming
+> path uses real FIRMS fire detections in live or deterministic Bronze-replay mode.
 
 ## Layout
 
@@ -19,13 +17,12 @@ generation system, ingestion-time data quality, and the Bronze landing zone.
 ingestion/
 ├── config/        # environment-driven settings
 ├── common/        # Bronze envelope, HTTP/Kafka/MinIO IO, schema registry
-├── simulation/    # synthetic telemetry / orbit / space-weather generators
-├── api/           # NASA/NOAA/CelesTrak pull connectors
+├── api/           # NASA and other EO data-provider connectors
 ├── streaming/     # Kafka producers + consumers
 ├── batch/         # Airflow DAGs + shared ingest task
 ├── file/          # MinIO file loader
 ├── quality/       # validation + quarantine
-├── scripts/       # create_topics, run_local_demo
+├── scripts/       # create_topics and batch-ingestion entry points
 └── tests/         # offline unit tests (no infra)
 ```
 
@@ -48,12 +45,12 @@ Copy [.env.example](.env.example) → `.env` only to override host endpoints
 ### Offline (no infrastructure)
 
 ```powershell
-python -m pytest                              # 14 unit tests
-python -m ingestion.scripts.run_local_demo    # end-to-end pipeline in-memory
+python -m pytest
 ```
 
-The demo generates telemetry → Bronze envelopes → validation → cleaned/quarantine
-and writes samples to `ingestion/output/`.
+The FIRMS streaming path requires Kafka and MinIO. Deterministic replay publishes
+recent FIRMS Bronze records with their original event timestamps; it requires
+recent Bronze data to be present.
 
 ### With infrastructure (platform stacks up)
 
@@ -74,13 +71,16 @@ docker exec space-ingest-runner pip install -q -r ingestion/requirements.txt
 
 # Then run each stage inside the runner:
 docker exec space-ingest-runner python -m ingestion.scripts.create_topics
-docker exec space-ingest-runner python -m ingestion.streaming.producers.telemetry_producer --max 300 --rate 200
+docker exec space-ingest-runner python -m ingestion.streaming.producers.api_bridge_producer --source firms --mode replay --replay-days 2 --max 300
 docker exec space-ingest-runner python -m ingestion.streaming.consumers.raw_ingest_consumer --batch-size 100 --max-batches 3
 docker exec space-ingest-runner python -m ingestion.streaming.consumers.validation_consumer --max 300
 ```
 
-> Consumers have no idle timeout — bound them with `--max-batches`/`--max` so they exit
-> once the produced records are drained.
+Use `--mode live` instead of `--mode replay` to fetch recent detections from the
+FIRMS API. FIRMS publication latency is on the order of hours, so this path
+demonstrates event-driven processing rather than sub-minute alerting. Consumers
+have no idle timeout — bound them with `--max-batches`/`--max` so they exit once
+the produced records are drained.
 
 Batch DAGs in [batch/dags/](batch/dags/) are bind-mounted into the Airflow container
 (`/opt/airflow/dags/ingestion`) by the **processing** stack and appear in the UI at
@@ -88,14 +88,14 @@ Batch DAGs in [batch/dags/](batch/dags/) are bind-mounted into the Airflow conta
 the repo on `PYTHONPATH`, so each DAG runs its connector in-process and lands Bronze in
 MinIO. Unpause/trigger them from the UI — see [OPERATIONS.md §5](../OPERATIONS.md).
 
-A `Makefile` wraps the offline targets (`make test`, `make demo`, `make topics`, `make produce`, …).
+A `Makefile` wraps the offline test and infrastructure-backed topic, live-produce,
+replay, consume, and validate targets.
 
 ## Status
 
-- ✅ Code implemented and offline-validated (pytest + demo).
-- ✅ Live-verified against the running platform: synthetic streaming pipeline
-  (telemetry → Bronze → cleaned/DLQ) and API connectors → Bronze for NASA POWER,
-  NOAA SWPC, CelesTrak, NASA FIRMS, and Global Fishing Watch.
+- ✅ Code implemented and offline-validated (pytest).
+- ✅ FIRMS streaming supports live ingestion and deterministic replay, with
+  validation, quarantine, and one-hour event-time AOI aggregates.
 - ⚠️ Sentinel Hub connector is implemented and unit-tested but its OAuth host was
   unreachable (read-timeout) from the test environment — retry from a network with
   egress to `services.sentinel-hub.com`.

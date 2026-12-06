@@ -32,8 +32,6 @@ DIMENSIONS: dict[str, dict[str, str]] = {
     "dim_aoi": {"key": "aoi_key", "grain": "Copernicus-EMS activation footprint"},
     "dim_geo": {"key": "geo_key", "grain": "quantized lat/lon grid cell"},
     "dim_vessel": {"key": "vessel_key", "grain": "vessel identity (MMSI/IMO)"},
-    "dim_provider": {"key": "provider_key", "grain": "launch/data provider"},
-    "dim_satellite": {"key": "sat_key", "grain": "spacecraft (sim track)"},
     # Phase 11b climate extension (conformed to the same bus; not forked).
     "dim_pollutant": {"key": "pollutant_code", "grain": "pollutant / aerosol species"},
     "dim_climate_indicator": {"key": "indicator_code", "grain": "climate / vegetation indicator"},
@@ -233,15 +231,6 @@ METRICS: dict[str, Metric] = {
         "EMS Corroboration Rate", "ratio", "aoi",
         "Fraction of EMS activation AOIs corroborated by independent detections.",
         _rate("corroborated")),
-    # Simulation Track (post-MVP demonstrator)
-    "mean_satellite_health": Metric(
-        "Mean Satellite Health", "score", "sat/day",
-        "Average satellite health score (sim track).",
-        _mean("health_score")),
-    "launch_success_rate": Metric(
-        "Launch Success Rate", "ratio", "provider/month",
-        "Weighted mean monthly launch success rate (sim track).",
-        _mean("success_rate")),
 }
 
 

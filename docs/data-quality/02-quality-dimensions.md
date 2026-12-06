@@ -73,7 +73,7 @@
 - **Definition:** no unintended duplicate records.
 - **Why it matters:** duplicates inflate counts and skew intensity stats.
 - **Example failures:** overlapping fetch windows duplicate `fire_key`; re-sent
-  launch events.
+  fire-detection events.
 - **Business impact:** overstated detections; wrong prioritization.
 - **Success metric:** duplicate % ≤ 0.1% after dedup.
 
@@ -82,7 +82,7 @@
 - **Definition:** referential and business relationships hold.
 - **Why it matters:** every AOI mart row must map to a real `ref_aoi`.
 - **Example failures:** `kpi_wildfire_aoi_daily.aoi_key` with no `ref_aoi`; a
-  satellite belonging to two missions.
+  source identifier associated with conflicting entities.
 - **Business impact:** broken validation/ground-truth logic.
 - **Success metric:** referential-integrity checkpoint pass = 100%.
 

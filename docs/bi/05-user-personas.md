@@ -15,10 +15,9 @@ access scope. Access requirements are enforced by role grants + row-level securi
 | Mission Operator — EO | `ops_eo` | Earth Observation | `wildfire_daily`, `flood_daily`, `aoi_validation`, `scene_catalog` | EO event types only | Operational detail for wildfire/flood triage |
 | Mission Operator — Maritime | `ops_maritime` | EO (Maritime tab) | `vessel_activity` | maritime rows only | Suspicious-vessel triage; cannot see EO/exec |
 | Data Engineer | `steward` (eng) | Platform Operations | `catalog_quality`, `scene_catalog`, observability | none | Pipeline/quality operational view |
-| Data Scientist | `ai` | AI/feature view | feature/offline datasets, sim marts | none | Feature freshness, training inputs |
+| Data Scientist | `ai` | AI/feature view | approved feature and offline datasets | none | Feature freshness, training inputs |
 | Platform Engineer | `steward` | Platform Operations | observability, freshness | none | Infra health, SLA, resource usage |
 | Analyst (self-service) | `analyst` | SQL Lab (personal) | all certified datasets (read) | inherits dataset RLS | Explore certified data; promote via PR |
-| Demo / Interview | `demo` | Sim dashboards | `sat_health`, `launch_monthly`, `weather_impact` | none | Simulation-track only, clearly labelled |
 
 ## Persona Experiences
 
@@ -40,8 +39,8 @@ Wants operational health: DAG success, freshness, failed jobs, resource usage,
 catalog quality. Cross-links to Grafana/Airflow for depth.
 
 ### Data Scientist
-Wants feature/training readiness: freshness and row counts of offline datasets;
-sim marts for the streaming/time-series demonstrator.
+Wants feature/training readiness: freshness and row counts of approved
+feature/offline datasets.
 
 ### Analyst
 Explores certified datasets in SQL Lab; cannot publish ad-hoc SQL to dashboards.

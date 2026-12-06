@@ -15,7 +15,7 @@ document is the governance summary.
 | Watch list | daily | Superset report (CSV, RLS) | Maritime Watch List |
 | Quality/health | weekly | Superset report (PDF) | Catalog Quality, Platform Health |
 | Real-time monitoring | continuous | dashboard auto-refresh + alerts | Executive / Platform live |
-| Ad-hoc export | on demand | manual export | Sim-Track demo |
+| Ad-hoc export | on demand | manual export | EO data-quality extract |
 
 ## Delivery Timing
 

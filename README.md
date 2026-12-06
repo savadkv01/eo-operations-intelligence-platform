@@ -1,6 +1,6 @@
 # Space Mission Data & AI Platform
 
-An enterprise-grade, production-simulated **Space Mission Data & AI Platform** covering Earth Observation Operations Intelligence. Inspired by real-world aerospace organizations (NASA, ESA, MBRSC, Space42, Bayanat, Yahsat) and designed to run on a 16 GB RAM laptop with Docker Desktop and open-source tooling.
+An enterprise-grade, production-simulated **Earth-observation operations intelligence platform** for environmental monitoring and response. Inspired by public-sector and aerospace data programs and designed to run on a 16 GB RAM laptop with Docker Desktop and open-source tooling.
 
 ---
 
@@ -35,7 +35,6 @@ Phase numbering aligns with the authored phase prompts in [.github/prompts/](.gi
 | 23 | Documentation | 🔜 Upcoming |
 | 24 | Interview Preparation | 🔜 Upcoming |
 | 25 | Project Review | 🔜 Upcoming |
-| 26 | Space & Galactic 3D Analytics | 🔜 Upcoming |
 
 > **Parallel track:** a Climate, Dust & Air-Quality expansion (extension prompts `05b`–`16b`) — see [Planned Expansion](#planned-expansion--climate-dust--air-quality-monitoring) below. The source-analysis → BI layers (`05b`–`12b`) are **implemented**; `13b`–`16b` (feature store, ML, RAG, API) are upcoming with the AI/ML track.
 
@@ -51,11 +50,15 @@ Data-trust and coverage work driven by the [end-to-end validation](docs/validati
 | Maritime | Area-based **GFW 4Wings** product (`serving_maritime_activity_daily`): fishing hours, AIS presence, and Sentinel-1 SAR detections (incl. no-AIS-match share) per maritime AOI. The old identity-search vessel product is a labelled demonstrator. | [ADR-08-08](docs/ingestion/16-adr.md) |
 | Honest "unknown" states | Air-quality, dust, climate, and vegetation flags carry `positive / negative / inconclusive / not_evaluated`; missing evidence is no longer published as a negative. | [Priority remediation](docs/validation/2026-11-14-priority-remediation.md) |
 | Freshness and availability | Wildfire rows carry a per-region FIRMS event-time freshness gate (`publication_status`); zero-row sources and empty marts (e.g. launch) are reported as unavailable, not zero. | same |
-| Source fixes | FIRMS moved to VIIRS NOAA-20 (S-NPP NRT ended 2026-11-02); Sentinel-2 NDVI/NDWI sign inversion fixed; MODIS MAIAC per-pixel QA mask; NASA POWER requested in UTC days; streaming anomaly labels now reach Silver (with an end-to-end assertion). | [Source guides](docs/source-data-analysis/source-guides/README.md) |
+| Source fixes | FIRMS moved to VIIRS NOAA-20 (S-NPP NRT ended 2026-11-02); Sentinel-2 NDVI/NDWI sign inversion fixed; MODIS MAIAC per-pixel QA mask; NASA POWER requested in UTC days; FIRMS streaming preserves event time through AOI-windowed Silver output. | [Source guides](docs/source-data-analysis/source-guides/README.md) |
 | Pipeline reliability | Ingestion caps are logged as `coverage = capped`; dbt steps run with `--no-partial-parse` after a stale cache silently skipped tests. | [OPERATIONS.md](OPERATIONS.md) |
 | Domain remediation (Nov 15) | UAE-GULF AOIs redrawn as a non-overlapping reporting partition with EMS footprints as never-summed overlays (rollups no longer double count); gas flares classified as persistent heat sources and excluded from wildfire KPIs; flood flags use a JRC GSW + ESA WorldCover permanent-water mask; MAIAC aerosol type separates smoke from dust; OpenAQ pages newest-first with sensor plausibility QA; FIRMS daily window covers 2 days; fire freshness objective set to 24 h. | [ADR-12](docs/data-modeling/17-adr.md), [Domain analysis + remediation](docs/validation/2026-11-15-full-e2e-domain-analysis.md) |
 
-**Known open items:** EMS uploads do not reach Silver (the in-repo AOI seed is the reference); CelesTrak GP data is consumed from Phase 26; warming and desertification stay `not_evaluated` until an LST source is ingested.
+**Known open items:** EMS uploads do not reach Silver (the in-repo AOI seed is the reference); warming and desertification stay `not_evaluated` until an LST source is ingested.
+
+Space Situational Awareness (SSA) research and simulation assets have been
+transferred to a separate project. This repository's active scope is Earth
+observation, environmental monitoring, and related maritime operations.
 
 ---
 
@@ -83,13 +86,13 @@ Two operator references complement the runbook:
 | `docs/domain-research/` | Ecosystem overview, 30-source dataset catalog, data flows, quality, prioritization |
 | `docs/source-data-analysis/` | 45-dataset inventory, profiling, structure, quality, use-case mapping, prioritization; per-source guides and known-issues register (`source-guides/`) |
 | `docs/data-modeling/` | Medallion design, Bronze/Silver/Gold models, star schemas, time-series, geospatial, feature store, vector model, governance, ADRs |
-| `docs/ingestion/` | Ingestion design (streaming, batch, API/file, simulation, landing zone, quality, observability, ADRs) |
+| `docs/ingestion/` | Ingestion design (FIRMS streaming, batch, API/file, landing zone, quality, observability, ADRs) |
 | `docs/transformation/` | Transformation design (processing engines, Bronze→Silver→Gold, streaming/batch, cleaning, feature engineering, geospatial, time-series, lineage, ADRs) |
 | `docs/data-quality/` | Data-quality design (dimensions, validation rules, medallion validation, profiling, reconciliation, monitoring, governance, SLAs/KPIs, ADRs) |
 | `docs/bi/` | BI design (strategy, dashboard catalog, KPIs, dashboard standards, personas, datasets, reporting, alerting, security, ADRs) |
 | `docs/validation/` | Timestamped end-to-end validation reports with measured evidence, limitations, and release decisions |
 | `infrastructure/` | Docker Compose stacks, configs (Kafka, MinIO, Spark, Postgres, Prometheus, Grafana, OpenTelemetry) |
-| `ingestion/` | Ingestion layer implementation — Kafka producers/consumers, Airflow DAGs, API/file connectors, synthetic data generators, quality/quarantine |
+| `ingestion/` | Ingestion layer implementation — FIRMS Kafka producers/consumers, Airflow DAGs, EO API/file connectors, quality/quarantine |
 | `transformation/` | Transformation layer implementation — Bronze→Silver→Gold (PySpark + dbt/DuckDB), geospatial/time-series/feature engineering, Spark streaming, Airflow orchestration |
 | `pipelines/` | Airflow orchestration layer — `platform_batch_pipeline` / `platform_streaming_pipeline` / `platform_master_pipeline` DAGs (manual trigger) chaining ingestion→transformation→serving→BI, plus run/row-level logging to the PostgreSQL `metadata` schema |
 | `quality/` | Data-quality framework — validation rules, profiling, monitoring, governance, and incident records |
@@ -118,12 +121,12 @@ Two operator references complement the runbook:
 `docs/data-modeling/` — complete lakehouse data model across 18 documents:
 - Modeling strategy (medallion, star schema, OLTP/OLAP, batch/stream alignment)
 - Bronze (immutable raw landing zone with provenance)
-- Silver (conformed entities: satellite, mission, sensor, orbit, ground station, EO observations)
-- Gold (star schemas for satellite health, launch, space weather, earth observation)
-- Time-series model (telemetry, orbit, sensor readings — minute/hour/day tiers)
+- Silver (conformed fire, vessel, scene, index, air-quality, aerosol, wind, and AOI entities)
+- Gold (star schemas for wildfire, flood, maritime activity, catalogs, and environmental indicators)
+- Time-series model (fire detections and environmental readings — hour/day tiers)
 - Geospatial model (WGS84, H3 indexing, spatial joins)
-- Feature store design (satellite health, orbit stability, weather impact, EO risk features)
-- Vector data model (RAG knowledge base, telemetry semantic embeddings)
+- Feature store design (readiness-gated EO and environmental features)
+- Vector data model (RAG knowledge base for EO events and operational documentation)
 - Data relationships, granularity, partitioning, lifecycle, performance, governance
 - 6 ADRs, trade-off analysis, and glossary
 
@@ -131,15 +134,14 @@ Two operator references complement the runbook:
 `infrastructure/` — Docker Compose stacks (storage, processing, ingestion, AI, BI, observability) plus service configs for Kafka, MinIO, Spark, PostgreSQL, Prometheus, Grafana, and OpenTelemetry. See [infrastructure/README.md](infrastructure/README.md).
 
 ### Phase 8 — Data Ingestion
-`docs/ingestion/` (17 design docs) + `ingestion/` (implementation):
-- Streaming ingestion (Kafka producers/consumers, topic architecture, at-least-once delivery, DLQ)
+`docs/ingestion/` (design docs) + `ingestion/` (implementation):
+- FIRMS live and deterministic Bronze-replay streaming (Kafka, validation, quarantine, AOI windows)
 - Batch ingestion (Airflow DAGs, scheduling, retry/backoff, idempotent re-runs)
-- API connectors (NASA FIRMS/POWER, NOAA SWPC, CelesTrak, Global Fishing Watch 4Wings, OpenAQ, Google Earth Engine) with retry, rate-limiting and backoff; per-region source plans and a regional backfill driver (`ingestion/scripts/regional_ingest.py`)
+- API connectors (NASA FIRMS/POWER, Global Fishing Watch 4Wings, OpenAQ, Google Earth Engine) with retry, rate-limiting and backoff; per-region source plans and a regional backfill driver (`ingestion/scripts/regional_ingest.py`)
 - File ingestion + MinIO landing-zone layout (Hive-style `ingest_date` partitions)
-- Synthetic data generators (satellite telemetry, orbit via SGP4, space weather)
 - Bronze envelope (provenance + checksum), ingestion-time validation and quarantine
 - Observability, latency, scalability, security, trade-offs, ADRs and glossary
-- Offline-validated: unit tests pass and an end-to-end in-memory demo runs without infrastructure. See [ingestion/README.md](ingestion/README.md).
+- Offline-validated unit tests; Kafka/MinIO are required for live or replay streaming. See [ingestion/README.md](ingestion/README.md).
 
 ### Phase 9 — Data Transformation
 `docs/transformation/` (19 design docs) + `transformation/` (implementation):
@@ -159,7 +161,7 @@ Two operator references complement the runbook:
 
 ### Phase 12 — Business Intelligence
 `docs/bi/` (14 design docs) + `bi/` (implementation):
-- Apache Superset dashboards (executive, earth-observation, satellite, weather, launch, platform)
+- Apache Superset dashboards for executive, Earth-observation, environmental, and platform operations
 - Certified datasets, KPI catalog, alert strategy, reporting strategy, dataset governance
 - Dashboard standards, personas, security, ADRs. See [bi/README.md](bi/README.md).
 
@@ -167,11 +169,8 @@ Two operator references complement the runbook:
 [`feature_store/`](feature_store/) + [`docs/feature-store/`](docs/feature-store/):
 - Feast with PostgreSQL offline, online, and SQL registry stores; no new backend service
 - Eleven domain feature-view contracts with PIT training retrieval and reproducible split/version metadata
-- Dockerized, readiness-aware online retrieval, scheduled/incremental materialization, source sync, quality/drift checks, incidents, and ADRs
-- Source-analysis blockers are enforced: only synthetic demo data and restricted catalog metadata are materialized; other domains remain blocked pending source evidence
-
-### Phase 26 — Space & Galactic 3D Analytics
-The phase prompt is authored in [.github/prompts/26-space-galactic-3d-analytics.prompt.md](.github/prompts/26-space-galactic-3d-analytics.prompt.md); implementation is upcoming. It plans a bounded Gaia DR3 data slice alongside the existing CelesTrak GP feed to deliver orbital and stellar 3D mapping and motion analytics through the medallion, serving, and BI layers. Pairwise conjunction screening and ML are explicitly out of scope.
+- Dockerized, readiness-aware online retrieval, on-demand incremental materialization, source sync, quality/drift checks, incidents, and ADRs
+- Source-analysis blockers are enforced: only readiness-approved Earth-observation data, including restricted catalog metadata, can be materialized; other domains remain blocked pending source evidence.
 
 ---
 
@@ -195,7 +194,7 @@ The phase prompt is authored in [.github/prompts/26-space-galactic-3d-analytics.
 
 ## Project Intent
 
-Simulates a real enterprise aerospace data platform end-to-end: from raw open datasets through lakehouse modeling, AI/ML, LLM+RAG, APIs, and observability — while remaining fully feasible on a developer laptop with free, open-source tools.
+Simulates an operational Earth-observation data platform end-to-end: from raw open datasets through lakehouse modeling, AI/ML, LLM+RAG, APIs, and observability — while remaining feasible on a developer laptop with free, open-source tools.
 
 ---
 

@@ -12,11 +12,6 @@ data facts from governance state.
 
 | Feature view | Entity / grain | Feature fields | TTL | Status / permitted use |
 |---|---|---|---:|---|
-| `satellite_health_daily` | `sat_key` / satellite-day | samples, anomaly samples/density, health score, battery drift | 14d | `demo_only`; pipeline validation only |
-| `mission_operations` | `mission_key` / mission-time | uptime fraction, anomaly count, state | 14d | Blocked: no reviewed source product |
-| `orbit_stability` | `sat_key` / orbit-time | altitude drift, velocity variance, decay rate | 7d | Blocked: source coverage/grain not inventoried |
-| `launch_performance_monthly` | `provider_key` / provider-month | launches, success rate, cadence, mean delay | 400d | Blocked: source state/freshness not inventoried |
-| `space_weather_daily` | `weather_scope_key` / scope-day | max/mean Kp, storm count | 7d | Blocked: verify lineage and separate synthetic telemetry measures |
 | `wildfire_aoi_daily` | `aoi_key` / AOI-day | detections, mean/max FRP, EMS corroboration, area | 30d | Blocked: WP1 45/98 AOI reconciliation |
 | `spectral_index_daily` | `aoi_key` / AOI-day | NDVI/NDWI/NBR, valid-pixel fraction | 30d | Blocked: no validated `silver_index` rows |
 | `scene_catalog_metadata` | `scene_key` / scene | cloud cover, completeness, searchable | 90d | `restricted`; catalog discovery only |
@@ -24,11 +19,10 @@ data facts from governance state.
 | `air_quality_aoi_daily` | `aoi_key` / AOI-day | PM2.5/PM10/O3, station count | 14d | Blocked: mixed units and measure missingness |
 | `dust_aoi_daily` | `aoi_key` / AOI-day | AOD, valid fraction, wind speed/direction | 14d | Blocked pending the 13b gate review; wind completeness met 2026-11-15; freshness objective 96 h |
 
-Only the synthetic satellite-health fixture and populated scene catalog source
-are populated by the default demonstration startup. The former is deliberately
-synthetic. The latter is descriptive metadata; it is not imagery or an
-image-derived signal. Current scene records have event dates in 2024 and the
-online endpoint reports them outside the 744-hour freshness objective.
+The default startup does not seed synthetic satellite-health records. Scene
+catalog metadata is descriptive; it is not imagery or an image-derived signal.
+Current scene records have event dates in 2024 and the online endpoint reports
+them outside the 744-hour freshness objective.
 
 ### Keys and type rules
 

@@ -9,7 +9,7 @@
 | Access backend | **Google Earth Engine (GEE)** asset `COPERNICUS/S2_SR_HARMONIZED` |
 | Satellites / instrument | Sentinel-2A, 2B, 2C · **MSI** (MultiSpectral Instrument) |
 | Connector | [`GeeSentinel2SceneConnector`](../../../ingestion/api/gee_sentinel2.py) |
-| Schedule | `@daily`, 14-day look-back window ([`gee_sentinel2_ingest_dag.py`](../../../ingestion/batch/dags/gee_sentinel2_ingest_dag.py)) |
+| Schedule | Manual-only; successful date window with a 14-day overlap ([`gee_sentinel2_ingest_dag.py`](../../../ingestion/batch/dags/gee_sentinel2_ingest_dag.py)) |
 | Auth | Google Cloud service account JSON key (`GEE_SERVICE_ACCOUNT`, `GEE_KEY_FILE`, `GEE_PROJECT`) |
 | Licence | Copernicus data: free, full and open (attribution required); GEE: free for non-commercial and research use |
 | Use cases | UC-25 imagery catalog and metadata quality; UC-14 change-detection scene selection |

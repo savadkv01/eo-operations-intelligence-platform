@@ -8,7 +8,7 @@
 | Provider | **OpenAQ**, a non-profit **aggregator**. It does not measure; it harmonises data from government reference monitors (e.g., India CPCB/state boards such as MPCB) and some low-cost sensor networks |
 | Access | REST API v3, `https://api.openaq.org/v3` |
 | Connector | [`OpenAqConnector`](../../../ingestion/api/openaq.py) |
-| Schedule | `@daily`, 1-day window ([`openaq_ingest_dag.py`](../../../ingestion/batch/dags/openaq_ingest_dag.py)); full run 14 days |
+| Schedule | Manual-only; successful date window with a 3-day overlap ([`openaq_ingest_dag.py`](../../../ingestion/batch/dags/openaq_ingest_dag.py)) |
 | AOIs × pollutants | UAE: `AOI-DXB`, `AOI-AUH`, `AOI-NEM` × {pm25, pm10} (region plan; `AOI-UAE-NAT` retired 2026-11-15, ADR-12) · INDIA: `IN-DEL-NCR`, `IN-MUM` × {pm25, pm10} only (dense networks) |
 | Auth | Free API key, sent as `X-API-Key` header (`OPENAQ_API_KEY`) |
 | Licence | Per originating provider (mostly open government data); OpenAQ requires attribution to the original source |

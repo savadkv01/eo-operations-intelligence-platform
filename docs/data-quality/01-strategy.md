@@ -13,7 +13,7 @@ rules and operational artifacts live under [quality/](../../quality/).
 
 ## 1. Why data quality matters
 
-The platform turns raw satellite and geospatial feeds into decisions —
+The platform turns raw Earth-observation and environmental feeds into decisions —
 "where is the fire", "which AOI is flooded", "which vessel is suspicious". Every
 downstream product (BI dashboards, AI/ML pipelines, LLM/RAG) inherits the quality
 of the data beneath it. Poor quality translates directly into business harm:
@@ -106,9 +106,8 @@ loop so quality is *continuously* verified, not sampled. Details:
 
 ---
 
-## 7. Scope note (MVP vs Simulation)
+## 7. Scope note
 
-MVP-critical datasets are the six EO entities/marts. Satellite telemetry, orbit,
-launch and space-weather are the **Simulation track** (post-MVP, synthetic,
-retained as the streaming/anomaly-ML demonstrator — ADR-09). Their quality rules
-are documented for completeness but are not on the MVP critical path.
+The active quality scope covers EO, maritime, and environmental data. Satellite,
+orbit, launch, and space-weather rule sets were transferred to the separate SSA
+project; see [ADR-13](../data-modeling/17-adr.md#adr-13).

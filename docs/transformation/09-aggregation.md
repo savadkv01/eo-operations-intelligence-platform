@@ -7,8 +7,6 @@
 | Dimension | Grain(s) | Example |
 | --- | --- | --- |
 | Time | minute (60s), hour (3600s), day (86400s) | per-minute anomaly count |
-| Satellite | per `satellite_id` | daily health score |
-| Mission | per `mission_key` (roll-up of satellites) | mission uptime |
 | Geospatial | 0.25° grid cell (`geo_key`) | fires per cell per day |
 
 Code: [transformation/batch/aggregation_jobs.py](../../transformation/batch/aggregation_jobs.py) (`aggregate_time` supports time + entity grains; reducers: mean/sum/min/max/count).
@@ -19,7 +17,6 @@ Timestamps are floored to fixed windows (`window_key`) and reduced per `(entity,
 
 ## Satellite / Mission Aggregation
 
-Satellite-level metrics aggregate to mission-level via the `dim_satellite → dim_mission` relationship (Phase 6). Mission rollups are computed in dbt from satellite Gold tables.
 
 ## Geospatial Aggregation
 

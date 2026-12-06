@@ -16,8 +16,8 @@ Example request:
 
 ```json
 {
-  "feature_refs": ["satellite_health_daily:health_score", "satellite_health_daily:feature_date"],
-  "entity_rows": [{"sat_key": "SIM-SAT-001"}]
+  "feature_refs": ["scene_catalog_metadata:completeness_score", "scene_catalog_metadata:feature_date"],
+  "entity_rows": [{"scene_key": "SCENE-EXAMPLE"}]
 }
 ```
 

@@ -2,7 +2,9 @@
 
 ## Executive Summary
 
-This ranking model prioritizes business use cases for the Space Mission Data & AI Platform based on business value, capstone feasibility, data access realism, AI relevance, portfolio strength, and interview value. The model favors use cases that can demonstrate strong end-to-end business outcomes on open data and a single-machine environment while retaining credible aerospace alignment.
+This ranking model prioritizes business use cases for the Earth Observation Operations Intelligence platform based on business value, capstone feasibility, data access realism, AI relevance, portfolio strength, and interview value. The model favors use cases that can demonstrate strong end-to-end business outcomes on open data and a single-machine environment while retaining credible aerospace alignment.
+
+The ranking is retained as historical analysis. Current repository scope is determined by the use-case dispositions in [03-use-case-analysis.md](./03-use-case-analysis.md), not by rank alone.
 
 ## Scoring Model
 
@@ -74,7 +76,19 @@ Overall Score = ((Business Value x 25) + (Implementation Complexity x 15) + (Dat
 | --- | --- | --- |
 | Tier 1 | UC-15, UC-16, UC-18, UC-27 | High business value, strong open data, clear alerting and decision workflows |
 | Tier 2 | UC-14, UC-17, UC-25 | Extends the platform into reusable EO intelligence and data management |
-| Tier 3 | UC-19, UC-21, UC-28 | Strong future expansion paths once MVP capabilities are established |
+| Tier 3 | UC-19, UC-28 | EO-platform expansion paths once MVP capabilities are established |
+
+## Climate Extension Crosswalk
+
+The climate, dust, and air-quality extension adds three environmental use cases that
+were not separately named in the original UC-01–UC-30 portfolio. The links below identify
+related themes without treating adjacent use cases as equivalent.
+
+| Extension use case | Related UC-01–UC-30 use cases | Relationship | Disposition |
+| --- | --- | --- | --- |
+| UC-C1 Climate-change monitoring | UC-17 Drought and Crop Stress Analytics; UC-28 Climate Emissions and Methane Monitoring | Extends vegetation, water, and climate-indicator analysis | EO platform |
+| UC-C2 Dust-storm monitoring | UC-15 Wildfire Detection and Progression Monitoring; UC-20 Aviation Weather Risk Intelligence | Adjacent smoke / atmospheric-risk context; dust monitoring is a distinct workflow | EO platform |
+| UC-C3 Air-quality monitoring | None directly equivalent | Adds pollutant monitoring and urban air-quality analysis | EO platform |
 
 ## Why Some High-Prestige Use Cases Rank Lower
 
@@ -94,3 +108,4 @@ The best business scope is an Earth Observation Operations Intelligence portfoli
 - Business rationale for the selected use cases is described in [05-mvp-definition.md](./05-mvp-definition.md).
 - Detailed use-case analysis is documented in [03-use-case-analysis.md](./03-use-case-analysis.md).
 - KPI alignment is documented in [08-kpis.md](./08-kpis.md).
+- Climate-extension source mapping is documented in [05-climate-use-case-mapping.md](../source-data-analysis/climate/05-climate-use-case-mapping.md).

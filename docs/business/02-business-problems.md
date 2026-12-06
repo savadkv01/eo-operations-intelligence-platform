@@ -4,6 +4,8 @@
 
 The following catalog identifies 30 real-world business problems in the space industry and adjacent sectors where data engineering and artificial intelligence materially improve decision quality, operational efficiency, mission resilience, or customer outcomes. These use cases span satellite operations, launch, Earth observation, communications, climate intelligence, maritime, aviation, and portfolio management.
 
+This is retained analysis, not a declaration of active repository scope. Use-case disposition for the current EO platform is recorded in [03-use-case-analysis.md](./03-use-case-analysis.md).
+
 ## Use-Case Catalog
 
 | ID | Use Case | Domain | Primary Business Problem | Primary Decision Value | Core Stakeholders | Initial Priority |

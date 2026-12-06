@@ -82,7 +82,7 @@ All indicators derive from **already-ingested** sources (NDVI/NDWI from
 `obs_index`; LST/SST where present) — **zero new connectors**. Where an upstream
 source is not yet ingested (LST, SST, GFW tree-cover loss), the measure lands
 `null` and its flag `false` — the path is fully wired and populates when the
-source arrives (same convention as the flood/launch marts).
+source arrives (same convention as the fire/flood marts).
 
 ## Gold marts (Silver → Gold)
 

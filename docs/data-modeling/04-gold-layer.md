@@ -10,19 +10,15 @@ Define curated, business-ready analytical models: fact tables, dimensions, aggre
 
 | Domain | Output |
 | --- | --- |
-| Satellite health analytics | health score, anomaly counts |
-| Launch performance analytics | success rate, delay, cadence |
-| Space weather impact | storm-to-anomaly correlation |
 | Earth observation analytics | fire/flood/change KPIs |
 | Maritime domain awareness | vessel activity, suspicious-fishing KPIs |
 | Catalog quality analytics | metadata completeness, searchability |
-| Mission success metrics | objective completion |
 
 ## Fact / Dimension Inventory
 
-> **Track.** `fact_launch`, `fact_sat_health`, and `fact_weather_impact` belong to
-> the post-MVP **Simulation Track** (synthetic spacecraft data, excluded from MVP
-> per ADR-09). All other facts/marts are MVP Earth-observation / maritime.
+This inventory covers active EO and maritime facts. Satellite health, launch,
+space-weather, and mission products were transferred to the separate SSA
+project; see [ADR-13](17-adr.md#adr-13).
 
 | Fact | Grain |
 | --- | --- |
@@ -30,15 +26,10 @@ Define curated, business-ready analytical models: fact tables, dimensions, aggre
 | `fact_flood_extent` | 1 row/AOI/scene |
 | `fact_vessel_activity` | 1 row/vessel/day |
 | `fact_scene_catalog` | 1 row/scene |
-| `fact_launch` | 1 row/launch |
-| `fact_sat_health` | 1 row/sat/day |
-| `fact_weather_impact` | 1 row/sat/storm window |
 
 | Dimension | Key |
 | --- | --- |
 | `dim_date` | `date_key` |
-| `dim_satellite` | `sat_key` |
-| `dim_mission` | `mission_key` |
 | `dim_geo` (AOI/tile) | `geo_key` |
 | `dim_provider` | `provider_key` |
 | `dim_vessel` | `vessel_key` |
@@ -59,8 +50,6 @@ Define curated, business-ready analytical models: fact tables, dimensions, aggre
 | `kpi_wildfire_aoi_daily` | detections, mean/max FRP per AOI (point-in-polygon) |
 | `kpi_flood_aoi_daily` | NDWI mean/max, valid-pixel %, flood flag per AOI |
 | `kpi_aoi_validation` | EMS ground-truth corroboration, evidence days |
-| `kpi_launch_monthly` | success %, mean delay, cadence |
-| `kpi_mission` | objective %, uptime |
 
 ## Cross References
 

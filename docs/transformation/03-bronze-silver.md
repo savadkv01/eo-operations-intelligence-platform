@@ -25,43 +25,16 @@ flowchart LR
 
 ## Standard Silver Processing Steps
 
+Satellite telemetry, orbit, and space-weather transformation rules were
+transferred to the separate SSA project; the active Silver entities are listed
+in [the data-modeling contract](../data-modeling/03-silver-layer.md).
+
 | Step | Rule | Code |
 | --- | --- | --- |
-| Schema standardization | flatten nested payload to typed columns | `clean_telemetry` |
 | Data cleaning | coerce types, correct units/casing | [cleaning_rules.py](../../transformation/cleaning/cleaning_rules.py) |
 | Deduplication | window by natural key, keep latest `event_ts` | `deduplicate()` |
 | Timestamp normalization | parse → UTC ISO-8601; reject unparseable | `normalize_timestamp()` |
 | Geospatial normalization | clamp lat, wrap lon, snap to 0.25° grid, add `geo_key` | `normalize_position()` |
-| Telemetry structuring | `sensor.value/unit/status` → flat columns + anomaly count | `clean_telemetry` |
-
-## Transformation Rules — Satellite Telemetry
-
-| Rule | Action |
-| --- | --- |
-| Required keys | `timestamp`, `satellite_id` → else reject `null:*` |
-| Timestamp | normalize to UTC; unparseable → reject |
-| Flatten | `battery_voltage:{value,unit,status}` → `battery_voltage_value/_unit/_status` |
-| Health/label | lift `metadata.health`, `metadata.label_anomaly` |
-| Anomaly count | count sensors with `status == ANOMALY` |
-| Dedup key | `(satellite_id, event_ts)` |
-
-## Transformation Rules — Orbit Data
-
-| Rule | Action |
-| --- | --- |
-| Required keys | `timestamp`, `satellite_id`, `latitude`, `longitude` |
-| Ranges | lat ∈ [-90, 90], lon ∈ [-180, 180], alt ∈ [0, 50000] km → else reject |
-| Geo normalize | clamp/wrap, snap to grid, add `grid_lat/lon`, `geo_key` |
-| Dedup key | `(satellite_id, event_ts)` |
-
-## Transformation Rules — Space Weather
-
-| Rule | Action |
-| --- | --- |
-| Required keys | `timestamp`, `kp_index` |
-| Range | `kp_index` ∈ [0, 9] → else reject |
-| Derive | `flare_letter` from `flare_class`; recompute `geomagnetic_storm = kp >= 5` |
-| Dedup key | `(event_ts, event_type)` |
 
 ## Quarantine
 

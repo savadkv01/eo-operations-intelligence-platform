@@ -44,8 +44,8 @@ flowchart TB
 
 | Aspect | Streaming | Batch |
 | --- | --- | --- |
-| Use cases | telemetry, alerts, AIS updates | imagery archives, historical loads |
-| Latency | seconds to minutes | minutes to hours |
+| Use cases | FIRMS detections and replayed events | imagery, environmental, maritime, and historical loads |
+| Latency | Event-driven demonstration; FIRMS publication may lag by hours | Minutes to hours, subject to source cadence |
 | Trigger | event arrival | schedule (Airflow) |
 | Engine | Kafka consumer | Spark / DuckDB |
 

@@ -42,7 +42,7 @@ This document defines the minimum dataset set required to implement the Phase 1 
 | Excluded Dataset | Reason |
 | --- | --- |
 | ERA5, CAMS | High volume and queue latency; richer than the MVP needs. Deferred to forecasting expansion |
-| Space weather (SWPC, DONKI, GOES) | Out of MVP scope; reserved for UC-21 expansion |
+| Space weather (SWPC, DONKI, GOES) | Transferred to the separate SSA project; not an EO-platform expansion |
 | Launch data (Launch Library 2, SpaceX) | MVP excludes launch analytics; only contextual value |
 | Astronomical (APOD, NeoWs, Horizons, MPC) | No direct MVP use case |
 | AIS live streams | GFW batch effort covers UC-18 initially; live AIS adds streaming complexity better introduced after the batch path is stable |

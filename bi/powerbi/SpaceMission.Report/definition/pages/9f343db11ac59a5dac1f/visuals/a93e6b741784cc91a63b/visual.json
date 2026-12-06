@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.10.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
   "name": "a93e6b741784cc91a63b",
   "position": {
     "x": 24,
     "y": 12,
-    "z": 0,
-    "height": 76,
     "width": 602,
+    "height": 76,
+    "z": 0,
     "tabOrder": 0
   },
   "visual": {
@@ -27,8 +27,7 @@
                 }
               },
               "queryRef": "ReportDate.Date",
-              "nativeQueryRef": "Date",
-              "active": true
+              "nativeQueryRef": "Date"
             }
           ]
         }

@@ -5,16 +5,16 @@
 
 ## Purpose
 
-This document explains how the architecture scales beyond the local MVP toward large satellite fleets, high-frequency telemetry streams, large image datasets, and multi-mission operations, without requiring a fundamental redesign.
+This document explains how the architecture scales beyond the local MVP toward more source providers, regional AOIs, larger image datasets, and higher event volumes, without requiring a fundamental redesign.
 
 ## Scaling Dimensions
 
 | Dimension | Local MVP posture | Scale-out path |
 | --- | --- | --- |
-| Satellite fleets | few sources | add ingestion connectors per source |
-| Telemetry frequency | modest event rate | increase Kafka partitions and consumers |
+| Source providers | open EO and environmental APIs | add independently governed connectors |
+| Event volume | FIRMS event stream and replay | increase Kafka partitions and consumers |
 | Image datasets | sampled archives | scale MinIO and partition Iceberg tables |
-| Multi-mission ops | single domain | namespace data and isolate per mission |
+| Regional coverage | UAE-GULF and INDIA AOIs | add region-scoped AOIs and request budgets |
 
 ## Scaling the Ingestion Layer
 

@@ -1,8 +1,7 @@
-"""Validation consumer: ``telemetry.satellite.raw`` -> ``cleaned`` or DLQ.
+"""Validation consumer: ``eo.fire.detections.raw`` -> ``cleaned`` or DLQ.
 
-Reads raw telemetry, runs ingestion-time validation, and routes:
-- valid records  -> ``telemetry.satellite.cleaned``
-- invalid records -> quarantine + ``telemetry.satellite.dlq``
+Reads raw FIRMS detections, runs the shared fire schema and timestamp checks,
+and routes valid records to the cleaned topic or invalid records to the DLQ.
 
 Implements the validation consumer (Task 2.5) and the error-handling / DLQ
 strategy (Task 10).
@@ -21,30 +20,32 @@ from ingestion.quality.validators import DuplicateTracker, validate_record
 
 log = get_logger("consumer.validation")
 
-GROUP_ID = "telemetry-validator"
+GROUP_ID = "firms-fire-validator"
 
 
 def run(max_records: int | None = None, producer=None) -> dict[str, int]:
-    consumer = create_consumer([settings.kafka.topic_telemetry_raw], group_id=GROUP_ID)
+    consumer = create_consumer([settings.kafka.topic_fire_raw], group_id=GROUP_ID)
     producer = producer or create_producer()
-    quarantine = Quarantine(producer=producer, dlq_topic=settings.kafka.topic_telemetry_dlq)
+    quarantine = Quarantine(producer=producer, dlq_topic=settings.kafka.topic_fire_dlq)
     dedup = DuplicateTracker()
     stats = {"valid": 0, "invalid": 0}
     processed = 0
     try:
         for message in consumer:
             record = message.value
-            env = build_envelope(source="TELEMETRY", payload=record, batch_id="validate",
-                                 event_ts=record.get("timestamp"))
-            outcome = validate_record(record, schema="satellite_telemetry",
+            env = build_envelope(source="FIRMS", payload=record, batch_id="validate",
+                                 event_ts=record.get("_event_ts"))
+            outcome = validate_record(record, schema="firms_fire",
                                       checksum=env._checksum, dedup=dedup)
             if outcome.valid:
-                producer.send(settings.kafka.topic_telemetry_cleaned,
-                              key=record.get("satellite_id"), value=record)
+                key = "|".join(str(record.get(field, "")) for field in (
+                    "latitude", "longitude", "acq_date", "acq_time", "satellite", "instrument",
+                ))
+                producer.send(settings.kafka.topic_fire_cleaned, key=key, value=record)
                 stats["valid"] += 1
             else:
-                quarantine.send("TELEMETRY", record, outcome.errors,
-                                key=record.get("satellite_id"))
+                quarantine.send("FIRMS", record, outcome.errors,
+                                key=str(record.get("latitude", "")))
                 stats["invalid"] += 1
             consumer.commit()
             processed += 1
@@ -58,7 +59,7 @@ def run(max_records: int | None = None, producer=None) -> dict[str, int]:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Validate telemetry -> cleaned/DLQ")
+    parser = argparse.ArgumentParser(description="Validate FIRMS detections -> cleaned/DLQ")
     parser.add_argument("--max", type=int, default=None)
     args = parser.parse_args()
     run(args.max)

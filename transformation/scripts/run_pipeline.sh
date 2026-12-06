@@ -28,10 +28,10 @@ SPARK_SUBMIT=(
 cd "$WORKDIR"
 
 echo "==================== Bronze -> Silver (Spark + S3A) ===================="
-# Simulation-track entities (fully typed) + MVP Earth-observation entities.
+# MVP Earth-observation entities.
 # Run one entity per spark-submit: a single local JVM handles them serially and
 # an absent Bronze source is skipped inside run_spark rather than aborting.
-for entity in telemetry orbit space_weather fire vessel scene index; do
+for entity in fire vessel scene index; do
   echo "--> silver: $entity"
   "${SPARK_SUBMIT[@]}" transformation/scripts/run_silver.py "$entity"
 done
@@ -46,14 +46,14 @@ for entity in air_quality aerosol atmos_column wind; do
 done
 
 echo "==================== Silver -> Gold (Spark -> s3://gold) ==============="
-# Materialises every business-ready mart (sim + MVP EO) to s3://gold/<table>/
+# Materialises EO and climate marts to s3://gold/<table>/
 # Parquet — the serving layer's only source. Reuses the tested pure-Python Gold
 # rules (point-in-polygon AOI attribution can't be expressed in dbt SQL).
 "${SPARK_SUBMIT[@]}" transformation/scripts/run_gold.py
 
 echo "==================== Silver -> Gold (dbt-duckdb demonstrator) =========="
-# Analytics-engineering demonstrator: the sim-track Gold also materialises to a
-# local DuckDB warehouse for interactive querying (post-MVP, not serving input).
+# Analytics-engineering demonstrator: climate models also materialise to a
+# local DuckDB warehouse for interactive querying (not serving input).
 cd "$WORKDIR/transformation/dbt"
 dbt deps
 dbt run

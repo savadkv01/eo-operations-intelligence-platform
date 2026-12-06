@@ -4,6 +4,8 @@
 
 The platform serves a mixed stakeholder environment where mission-oriented, commercial, and public-sector users depend on the same underlying data for different decisions. Clear stakeholder mapping is necessary to avoid designing a technically interesting platform that does not solve a real operating problem.
 
+This map preserves the original cross-domain analysis. Stakeholders tied only to transferred SSA or other out-of-scope use cases are not active users of this repository; see the use-case dispositions in [03-use-case-analysis.md](./03-use-case-analysis.md).
+
 ## Stakeholder Map
 
 | Stakeholder Group | Primary Objectives | Main Pain Points | Decisions Supported | Priority Level |
@@ -16,6 +18,7 @@ The platform serves a mixed stakeholder environment where mission-oriented, comm
 | Emergency Management Agencies | Protect lives and infrastructure during disasters | Delayed impact intelligence, inconsistent coverage | Resource allocation, response prioritization, public communication | High |
 | Maritime Intelligence Analysts | Detect suspicious vessel activity | Large monitoring area, spoofed identity signals | Investigation prioritization, enforcement targeting | High |
 | Agriculture and Climate Analysts | Monitor environmental trends and risks | Seasonal variability, sparse validation data | Intervention targeting, reporting, risk assessment | Medium |
+| India Air-Quality and Environmental Analysts | Monitor pollutant trends and regional environmental conditions | Uneven station coverage, heterogeneous regional data | AOI monitoring, trend review, and evidence-based prioritization | Medium |
 | Customer Success and Commercial Teams | Protect service satisfaction and renewals | Reactive visibility into customer issues | Escalation, retention action, SLA reporting | Medium |
 | Scientists and Researchers | Derive trustworthy analytic insight from mission data | Data access friction, inconsistent metadata, reproducibility issues | Study prioritization, dataset selection, findings validation | Medium |
 | Executive Management | Fund the right portfolio and show business results | Fragmented KPI visibility, unclear trade-offs | Investment prioritization, scope control, performance review | High |

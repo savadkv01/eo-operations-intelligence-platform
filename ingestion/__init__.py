@@ -1,12 +1,11 @@
-"""Ingestion layer package.
+"""Earth-observation ingestion package.
 
-A modular, open-source ingestion implementation for the Space Mission Data &
-AI Platform. Components:
+A modular, open-source ingestion implementation for Earth-observation and
+related environmental datasets. Components:
 
 - ``config``      — environment-driven settings
 - ``common``      — Bronze envelope, HTTP/Kafka/MinIO IO, schema registry
-- ``simulation``  — synthetic telemetry / orbit / space-weather generators
-- ``api``         — pull connectors for NASA/NOAA/CelesTrak
+- ``api``         — pull connectors for NASA and other EO data providers
 - ``streaming``   — Kafka producers and consumers
 - ``quality``     — ingestion-time validation and quarantine
 - ``batch``       — Airflow DAGs for scheduled batch ingestion

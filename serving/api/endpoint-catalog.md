@@ -1,8 +1,7 @@
 # Endpoint Catalog (Task 5)
 
 All endpoints are versioned under `/api/v1`, read-only, and backed by serving
-products. `sim` endpoints serve Simulation-Track data and are gated behind a
-`demo` scope.
+products.
 
 ## MVP Earth-Observation Endpoints
 
@@ -17,17 +16,6 @@ products. `sim` endpoints serve Simulation-Track data and are gated behind a
 | GET | `/api/v1/analytics/validation` | `serving_aoi_validation` | EMS corroboration / QA |
 | GET | `/api/v1/analytics/platform-daily` | `mv_kpi_platform_daily` | Executive daily rollup |
 | GET | `/api/v1/aois` | `dim_aoi` | AOI dimension lookup |
-
-## Simulation-Track Endpoints (`demo` scope)
-
-| Method | Path | Product | Purpose |
-| --- | --- | --- | --- |
-| GET | `/api/v1/satellites` | `serving_sat_health` | Satellite health (sim) |
-| GET | `/api/v1/satellites/{sat_key}` | `serving_sat_health` | Single satellite (sim) |
-| GET | `/api/v1/missions` | `serving_mission_status` | Mission status (sim/planned) |
-| GET | `/api/v1/launches` | `serving_launch_monthly` | Launch performance (sim) |
-| GET | `/api/v1/telemetry` | `stream_sat_health_1m` | Streaming telemetry (sim) |
-| GET | `/api/v1/weather` | `serving_weather_impact` | Space weather (sim) |
 
 ## Common Query Parameters
 

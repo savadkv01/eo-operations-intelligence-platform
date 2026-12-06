@@ -15,14 +15,6 @@ aggregate. No ad-hoc SQL datasets are permitted in BI.
 | `platform_daily` | `serving_agg.mv_kpi_platform_daily` | day | executive KPI tiles + trends | `exec` |
 | `catalog_quality` | `serving_agg.mv_catalog_quality` | collection | searchable rate, completeness | `steward` |
 
-## Simulation-Track Datasets (`demo`)
-
-| Superset dataset | Source table | Grain | Role |
-| --- | --- | --- | --- |
-| `sat_health` | `serving_sat_health` | sat/day | `demo` |
-| `launch_monthly` | `serving_launch_monthly` | provider/month | `demo` |
-| `weather_impact` | `serving_weather_impact` | day | `demo` |
-
 ## Dataset Conventions
 
 - **Physical datasets only** — charts select columns; no per-chart SQL.

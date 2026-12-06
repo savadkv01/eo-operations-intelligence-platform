@@ -12,7 +12,7 @@ Document the key ingestion design trade-offs, alternatives considered, and ratio
 | --- | --- | --- |
 | Latency | seconds | minutes–daily |
 | Complexity | higher | lower |
-| Best for | telemetry, events | archives, imagery metadata |
+| Best for | FIRMS fire detections and replay | archives, imagery metadata |
 | **Decision** | hybrid — use each where it fits | |
 
 ## Kafka vs Simpler Queue (e.g. Redis/RabbitMQ)
@@ -23,12 +23,12 @@ Document the key ingestion design trade-offs, alternatives considered, and ratio
 ## Push vs Pull Ingestion
 
 - External sources are **pull** (polling APIs) — we don't control them.
-- Internal telemetry is **push** (producers → Kafka).
+- FIRMS events are bridged to Kafka for event-driven processing.
 - Bridge producers convert pull → push for streaming consumers.
 
-## Real vs Simulated Telemetry
+## Live vs Replay FIRMS Events
 
-- **Chosen: simulated (primary) + real where free.** Real public telemetry is sparse, unlabelled, rate-limited. Synthetic data gives volume + labelled anomalies; real APIs (FIRMS/POWER/SWPC/CelesTrak) provide authenticity.
+- **Chosen: real FIRMS data in live or deterministic replay mode.** Replay enables repeatable processing tests while preserving original event timestamps; publication latency remains source-dependent and can be hours.
 
 ## Airflow vs Alternatives (Dagster/Prefect/cron)
 

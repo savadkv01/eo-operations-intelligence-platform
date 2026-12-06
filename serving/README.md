@@ -6,11 +6,8 @@ The Serving Layer exposes trusted, curated, governed **Gold** data as
 business-ready **data products** for BI, APIs, ML, and LLM/RAG consumers. Gold is
 the single serving source (ADR-SV-01); nothing consumes Silver or Bronze directly.
 
-> **Scope alignment.** The **MVP** is the six Earth-observation / maritime use
-> cases on real open data (wildfire, flood, illegal fishing, damage assessment,
-> change detection, catalog quality). Spacecraft **Satellite / Mission / Launch /
-> Weather** products are the post-MVP **Simulation Track** on synthetic data
-> (ADR-09) and are marked `sim` throughout.
+> **Scope alignment.** The platform serves Earth-observation, maritime, climate,
+> and air-quality products backed by reviewed open data and serving contracts.
 
 ## Purpose
 
@@ -32,7 +29,6 @@ flowchart LR
         G3["fact_vessel_activity"]
         G4["fact_scene_catalog"]
         G5["kpi_aoi_validation"]
-        Gs["sim marts"]
     end
     subgraph Semantic["Semantic Layer"]
         M["Metric registry + conformed dims"]

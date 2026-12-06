@@ -14,7 +14,7 @@
 | **Severity band** | Pre-computed wildfire classification (extreme/high/moderate/low) from `max_frp`. |
 | **Quality band** | Pre-computed scene classification (gold/silver/bronze/listed/unlisted) from completeness + searchability. |
 | **Trust / corroboration** | Whether a detection is confirmed by Copernicus-EMS ground truth; the platform's headline quality signal. |
-| **RBAC** | Role-Based Access Control; Superset roles (`exec`, `ops_eo`, `ops_maritime`, `steward`, `ai`, `demo`, `analyst`). |
+| **RBAC** | Role-Based Access Control; Superset roles (`exec`, `ops_eo`, `ops_maritime`, `steward`, `ai`, `analyst`). |
 | **RLS** | Row-Level Security; filters rows per role (e.g. maritime-only for `ops_maritime`). |
 | **Assets-as-code** | Superset objects exported to YAML under `bi/superset/` and version-controlled; the UI is never the source of truth. |
 | **Cache TTL** | Time-to-live for the Superset results cache (15 min aggregates, 1 h daily products). |
@@ -22,8 +22,6 @@
 | **AOI** | Area Of Interest; a Copernicus-EMS footprint used for wildfire/flood attribution and validation. |
 | **NDWI** | Normalized Difference Water Index; drives the flood-day classification. |
 | **FRP** | Fire Radiative Power; wildfire intensity measure (`mean_frp`/`max_frp`). |
-| **Kp index** | Geomagnetic activity index (NOAA SWPC); drives the sim storm-day band. |
-| **Simulation-Track (`sim`)** | Post-MVP demonstrator dashboards on synthetic spacecraft data (ADR-09), isolated to the `demo` role and hard-labelled. |
 | **MVP** | Earth Observation Operations Intelligence scope: wildfire, flood, maritime, imagery catalog, detection validation. |
-| **httpfs** | DuckDB extension letting the sim datasets read Gold Parquet directly from MinIO (`s3://gold/...`). |
+| **httpfs** | DuckDB extension for reading Gold Parquet directly from object storage (`s3://gold/...`). |
 | **DuckDB** | In-process analytical engine hosting the serving layer that Superset connects to. |

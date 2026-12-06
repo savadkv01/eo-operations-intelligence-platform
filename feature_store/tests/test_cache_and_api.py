@@ -158,7 +158,7 @@ def test_online_endpoint_marks_cached_fallback_as_degraded(monkeypatch):
     class _Job:
         def to_dict(self):
             return {
-                "health_score": [0.8],
+                "cloud_cover": [12.5],
                 "feature_date": ["2026-10-31"],
             }
 
@@ -175,10 +175,10 @@ def test_online_endpoint_marks_cached_fallback_as_degraded(monkeypatch):
     client = TestClient(feature_api.app)
     request = {
         "feature_refs": [
-            "satellite_health_daily:health_score",
-            "satellite_health_daily:feature_date",
+            "scene_catalog_metadata:cloud_cover",
+            "scene_catalog_metadata:feature_date",
         ],
-        "entity_rows": [{"sat_key": "SIM-SAT-001"}],
+        "entity_rows": [{"scene_key": "SCENE-001"}],
     }
 
     assert client.post("/features/online", json=request).json()["degraded"] is False

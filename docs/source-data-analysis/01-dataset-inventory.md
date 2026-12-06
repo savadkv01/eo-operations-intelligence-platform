@@ -4,6 +4,8 @@
 
 This inventory expands the Phase 2 catalog (30 sources) into a full source-data analysis baseline of **45 datasets and APIs** grouped into the eight prompt-defined categories. Every entry is free and open (some require free registration) and feasible on a 16 GB RAM laptop with Docker. This document is the authoritative source list; deep profiling, structure, quality, and prioritization follow in companion documents.
 
+The 45 entries are a historical candidate inventory, not a declaration of active ingestion. Items marked **Transferred to SSA project** remain listed to preserve catalog IDs and analysis history.
+
 ## Inventory Summary
 
 | Category | Count | Primary Platform Role |
@@ -47,7 +49,7 @@ This inventory expands the Phase 2 catalog (30 sources) into a full source-data 
 
 | # | Dataset / API | Org | Type | Volume |
 | --- | --- | --- | --- | --- |
-| 14 | NOAA SWPC products | NOAA | API/JSON | Small |
+| 14 | NOAA SWPC products — transferred to SSA project | NOAA | API/JSON | Small |
 | 15 | NASA DONKI | NASA | API/JSON | Small |
 | 16 | GOES X-ray flux | NOAA | API/JSON | Small |
 | 17 | Kp / planetary index (GFZ) | GFZ Potsdam | File/API | Small |
@@ -58,7 +60,7 @@ This inventory expands the Phase 2 catalog (30 sources) into a full source-data 
 
 | # | Dataset / API | Org | Type | Volume |
 | --- | --- | --- | --- | --- |
-| 20 | CelesTrak TLE/GP | CelesTrak | API/File | Small |
+| 20 | CelesTrak TLE/GP — transferred to SSA project | CelesTrak | API/File | Small |
 | 21 | Space-Track catalog | USSPACECOM | API | Small-Med |
 | 22 | CelesTrak SOCRATES conjunctions | CelesTrak | File | Small |
 | 23 | JPL Horizons ephemerides | NASA JPL | API/File | Small |
@@ -102,7 +104,7 @@ This inventory expands the Phase 2 catalog (30 sources) into a full source-data 
 | # | Dataset / API | Org | Type | Volume |
 | --- | --- | --- | --- | --- |
 | 43 | NASA SMAP/telemetry anomaly dataset | NASA | File | Small-Med |
-| 44 | Synthetic telemetry (sgp4-generated) | Self | Generated | Small |
+| 44 | Synthetic telemetry (sgp4-generated) — transferred to SSA project | Self | Generated | Small |
 | 45 | Open Notify ISS (streaming sim source) | Open Notify | API | Small |
 
 ---

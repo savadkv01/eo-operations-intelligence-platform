@@ -1,4 +1,4 @@
-"""Raw ingestion consumer: ``telemetry.satellite.raw`` -> Bronze (MinIO).
+"""Raw ingestion consumer: ``eo.fire.detections.raw`` -> Bronze (MinIO).
 
 This is the storage-writer consumer (Task 2.5). It batches messages and writes
 them to the Bronze landing zone as newline-delimited JSON, committing Kafka
@@ -17,11 +17,22 @@ from ingestion.config.settings import settings
 
 log = get_logger("consumer.raw_ingest")
 
-GROUP_ID = "bronze-raw-writer"
+GROUP_ID = "bronze-fire-raw-writer"
 
 
-def run(batch_size: int = 200, max_batches: int | None = None, writer: LandingZoneWriter | None = None) -> int:
-    consumer = create_consumer([settings.kafka.topic_telemetry_raw], group_id=GROUP_ID)
+def run(
+    batch_size: int = 200,
+    max_batches: int | None = None,
+    writer: LandingZoneWriter | None = None,
+    *,
+    consumer_timeout_ms: int | None = None,
+) -> int:
+    consumer_options = {}
+    if consumer_timeout_ms is not None:
+        consumer_options["consumer_timeout_ms"] = consumer_timeout_ms
+    consumer = create_consumer(
+        [settings.kafka.topic_fire_raw], group_id=GROUP_ID, **consumer_options,
+    )
     writer = writer or LandingZoneWriter(bucket=settings.minio.bucket_bronze)
     buffer = []
     batches = 0
@@ -39,6 +50,7 @@ def run(batch_size: int = 200, max_batches: int | None = None, writer: LandingZo
         if buffer:
             total += _flush(writer, buffer)
             consumer.commit()
+            batches += 1
     finally:
         consumer.close()
     log.info("raw consumer wrote %d records in %d batches", total, batches)
@@ -46,18 +58,18 @@ def run(batch_size: int = 200, max_batches: int | None = None, writer: LandingZo
 
 
 def _flush(writer: LandingZoneWriter, records: list[dict]) -> int:
-    batch_id = new_batch_id("telemetry")
+    batch_id = new_batch_id("FIRMS")
     envelopes = [
-        build_envelope(source="TELEMETRY", payload=r, batch_id=batch_id,
-                       fmt="json", event_ts=r.get("timestamp"))
+        build_envelope(source="FIRMS", payload=r, batch_id=batch_id,
+                       fmt="json", event_ts=r.get("_event_ts"))
         for r in records
     ]
-    writer.write_batch("telemetry", batch_id, envelopes)
+    writer.write_batch("FIRMS", batch_id, envelopes)
     return len(envelopes)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Kafka raw telemetry -> Bronze")
+    parser = argparse.ArgumentParser(description="Kafka raw FIRMS detections -> Bronze")
     parser.add_argument("--batch-size", type=int, default=200)
     parser.add_argument("--max-batches", type=int, default=None)
     args = parser.parse_args()

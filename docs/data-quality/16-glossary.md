@@ -32,7 +32,7 @@
 | **`ref_aoi`** | Reference AOI footprints (Copernicus EMS) used as validation ground truth. |
 | **Severity** | An expectation's blocking level: `critical` (hold) or `warn` (log + promote). |
 | **Silver** | Cleaned, deduplicated, UTC-normalized, validated conformed layer. |
-| **Simulation track** | Post-MVP synthetic datasets (telemetry, orbit, launch, space weather) retained as the streaming/anomaly-ML demonstrator (ADR-09). |
+| **Simulation track** | Historical telemetry, orbit, launch, and space-weather demonstrator transferred to the separate SSA project; see data-modeling ADR-13. |
 | **SLA** | Service Level Agreement — a measurable target (e.g. freshness ≤ 6 h). |
 | **`suspicious_flag`** | UC-18 heuristic: set when a vessel lacks `flag` or `imo` (identity obfuscation). |
 | **Timeliness** | Quality dimension: data arrives within its freshness SLA. |

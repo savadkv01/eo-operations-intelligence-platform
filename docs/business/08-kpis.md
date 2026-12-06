@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This KPI framework defines how leadership and operational stakeholders should measure the success of the Space Mission Data & AI Platform. The metrics focus on decision quality, timeliness, operational efficiency, business impact, and trust in analytics.
+This KPI framework preserves metrics from the original cross-domain analysis. Only EO and environmental use cases remain active in this repository; KPIs tied to transferred SSA or other out-of-scope use cases are historical references. The metrics focus on decision quality, timeliness, operational efficiency, business impact, and trust in analytics.
 
 ## KPI Principles
 

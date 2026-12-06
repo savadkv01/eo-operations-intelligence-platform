@@ -12,7 +12,7 @@ Define retry, dead-letter, fallback, and recovery strategies across the ingestio
 | --- | --- |
 | API (HTTP) | `urllib3.Retry` total=4, exponential backoff, honour `Retry-After`, 30 s timeout |
 | Kafka consumer | manual offset commit; on handler error, no commit → re-delivery |
-| Kafka DLQ | `telemetry.satellite.dlq` for records failing validation repeatedly |
+| Kafka DLQ | `eo.fire.detections.dlq` for records failing validation repeatedly |
 | Airflow task | retries=3, exponential backoff to 30 min |
 | File loader | per-file isolation; one bad file does not fail the batch |
 
@@ -22,7 +22,7 @@ Define retry, dead-letter, fallback, and recovery strategies across the ingestio
 flowchart LR
     RAW["raw"] --> VAL["validation_consumer"]
     VAL -->|valid| CLEAN["cleaned"]
-    VAL -->|invalid| DLQ["telemetry.satellite.dlq"]
+    VAL -->|invalid| DLQ["eo.fire.detections.dlq"]
     DLQ --> REVIEW["inspect / fix"]
     REVIEW --> REPLAY["replay -> raw"]
 ```

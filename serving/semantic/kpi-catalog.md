@@ -16,13 +16,6 @@ grain, definition, and the serving product it is computed over. Consumers call
 | Searchable Scene Rate | ratio | scene | share of scenes with `is_searchable` | `serving_scene_catalog` |
 | EMS Corroboration Rate | ratio | aoi | share of EMS AOIs `corroborated` | `serving_aoi_validation` |
 
-## Simulation-Track KPIs (`sim`)
-
-| KPI | Unit | Grain | Definition | Product |
-| --- | --- | --- | --- | --- |
-| Mean Satellite Health | score | sat/day | avg(`health_score`) | `serving_sat_health` |
-| Launch Success Rate | ratio | provider/month | avg(`success_rate`) | `serving_launch_monthly` |
-
 ## Climate / Dust / Air-Quality KPIs (Phase 11b)
 
 | KPI | Unit | Grain | Definition | Product |
@@ -48,8 +41,6 @@ metrics to aggregate), documented here so BI and API agree on thresholds:
 | `quality_band` | scene catalog | ≥0.9 gold · ≥0.7 silver · else bronze · not searchable ⇒ unlisted |
 | `review_priority` | vessel | suspicious ⇒ high, else normal |
 | `trust` | validation | corroborated ⇒ corroborated, else unconfirmed |
-| `status` | sat health (sim) | ≥0.8 nominal · ≥0.5 degraded · else critical |
-| `storm_day` | weather (sim) | `max_kp_index` ≥ 5 |
 | `aerosol_load_label` | AOD load (any aerosol type) | 0 Clear · 1 Hazy · 2 Elevated · 3 High · 4 Very high |
 | `dust_severity_label` | dust event (positive dust rows only) | 2 Dusty · 3 Heavy dust · 4 Severe · `No dust event` (negative) · `unknown` |
 | `lst_anomaly_label` | climate indicator | −1 Cooler · 0 Normal · 1 Warm · 2 Hot · 3 Extreme |

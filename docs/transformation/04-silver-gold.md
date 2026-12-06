@@ -17,51 +17,12 @@ flowchart LR
     GD --> T["dbt tests (grain, ranges)"]
 ```
 
-## Gold Datasets
+## Active Gold Datasets
 
-### 1. Satellite Health Analytics — `fact_sat_health`
-Grain: **1 row / satellite / day**.
-
-| Metric | Definition |
-| --- | --- |
-| `health_score` | `mean(health_weight) × (1 − 0.5 × anomaly_density)`, weights NOMINAL=1, UNKNOWN=0.5, ANOMALY=0 |
-| `anomaly_density` | anomaly samples ÷ total samples |
-| `labelled_anomalies` | count of `label_anomaly = true` |
-| `battery_voltage_drift` | max − min battery voltage in day |
-
-Code: `gold_satellite_health` · dbt: [fact_sat_health.sql](../../transformation/dbt/models/gold/fact_sat_health.sql)
-
-### 2. Launch Performance Analytics — `kpi_launch_monthly`
-Grain: **1 row / provider / month**.
-
-| Metric | Definition |
-| --- | --- |
-| `success_rate` | successes ÷ launches |
-| `cadence_per_month` | launches in month |
-| `mean_delay_days` | mean schedule slip |
-
-Code: `gold_launch_performance`
-
-### 3. Space Weather Impact Analytics — `fact_weather_impact`
-Grain: **1 row / day**.
-
-| Metric | Definition |
-| --- | --- |
-| `max_kp_index` / `mean_kp_index` | daily geomagnetic activity |
-| `storm_events` | count of `geomagnetic_storm` |
-| `anomaly_rate` | telemetry anomaly samples ÷ total |
-
-Joins weather and telemetry on calendar day to expose **storm → anomaly** correlation. Code: `gold_space_weather_impact` · dbt: [fact_weather_impact.sql](../../transformation/dbt/models/gold/fact_weather_impact.sql)
-
-### 4. Earth Observation Analytics — `kpi_eo_daily`
-Grain: **1 row / geo grid cell / day**.
-
-| Metric | Definition |
-| --- | --- |
-| `detections` | fire detections in cell/day |
-| `mean_frp` / `median_frp` / `max_frp` | fire radiative power stats |
-
-Code: `gold_earth_observation`
+Gold facts, dimensions, and KPI tables are documented in the
+[active data-modeling inventory](../data-modeling/04-gold-layer.md). Satellite
+health, launch, and space-weather marts were transferred to the separate SSA
+project; their historical ADR remains unchanged.
 
 ## KPI Consistency
 

@@ -1,6 +1,6 @@
 # Phase 2 - Domain Research and Data Ecosystem Mapping
 
-This folder contains the Phase 2 deliverables: a research-only study of the space data ecosystem and the open datasets required to build the Earth Observation Operations Intelligence MVP defined in Phase 1.
+This folder contains the Phase 2 research-only study of the broader space data ecosystem. Its satellite-operations, orbital, space-weather, and simulation material is retained as historical analysis and is not part of this repository's active EO scope; related implementation work was transferred to the separate SSA project.
 
 ## Documents
 
@@ -20,7 +20,7 @@ This folder contains the Phase 2 deliverables: a research-only study of the spac
 
 ## Scope Note
 
-This phase is documentation only. No infrastructure, code, schemas, or pipelines are designed here. All sources are free and open, and selections are constrained to remain feasible on a 16 GB RAM laptop with Docker and open-source tools.
+The active scope is the Earth Observation Operations Intelligence MVP defined in Phase 1. This phase is documentation only; it does not authorize implementation of the retained SSA research. Dataset selection remains constrained to free and open sources and a 16 GB RAM laptop with Docker and open-source tools.
 
 ## Cross References
 

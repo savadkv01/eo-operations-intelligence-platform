@@ -4,14 +4,14 @@
 
 ## Purpose
 
-Design ingestion of file datasets (CSV telemetry, JSON mission logs, Parquet, Earth-observation products) into MinIO. Implemented in [`ingestion/file/file_loader.py`](../../ingestion/file/file_loader.py).
+Design ingestion of file datasets (CSV fire exports, JSON API snapshots, Parquet, and Earth-observation products) into MinIO. Implemented in [`ingestion/file/file_loader.py`](../../ingestion/file/file_loader.py).
 
 ## Supported Formats
 
 | Format | Example source | Content type |
 | --- | --- | --- |
-| CSV | FIRMS exports, telemetry dumps | `text/csv` |
-| JSON / JSONL | mission logs, API snapshots | `application/json` |
+| CSV | FIRMS exports | `text/csv` |
+| JSON / JSONL | API snapshots | `application/json` |
 | Parquet | curated datasets | `application/vnd.apache.parquet` |
 | Binary | EMS rasters, COGs | `application/octet-stream` |
 

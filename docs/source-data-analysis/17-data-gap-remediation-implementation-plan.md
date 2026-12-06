@@ -361,7 +361,35 @@ quality passes.
 - Paid or managed services, CAMS/ERA5 gridded downloads, and full-raster
   processing.
 
-## 11. Glossary
+## 11. Selected PM/AOD backfill execution evidence (2026-12-05 UTC)
+
+The selected historical remediation scope was OpenAQ reference-monitor data for
+IN-PB-HR and MODIS AOD for IN-MUM and AOI-NEM. Each source/AOI was ingested in
+30-day chunks over the requested window, **2025-11-20 through 2026-12-04**.
+All three resumable states report **13/13 chunks successful**, with no failed
+sources or partial chunks.
+
+| Source / AOI | Bronze / serving evidence |
+|---|---|
+| OpenAQ / IN-PB-HR | 384,549 Bronze measurements. The refreshed serving product has 367 days with both PM2.5 and PM10 values out of the 380-day window; 13 days have no PM measurement. |
+| MODIS AOD / IN-MUM | 261 non-null AOD AOI-days, from 2025-11-20 through 2026-11-29. |
+| MODIS AOD / AOI-NEM | 364 non-null AOD AOI-days, from 2025-11-20 through 2026-11-30. |
+
+Within the backfill window, the refreshed products contain 357 paired PM2.5/AOD
+days and 357 paired PM10/AOD days for IN-PB-HR, plus 252 PM2.5/AOD days and
+249 PM10/AOD days for IN-MUM. The requested end date is later than the latest
+non-null AOD date served for either AOI; no daily values were synthesized to
+fill absent source observations.
+
+The full Bronze → Silver → Gold rebuild completed, including 992,757 rows in
+`silver_air_quality`, 4,261 rows in `silver_aerosol`, and 2,247 / 4,261 rows
+in `fact_air_quality_daily` / `fact_dust_event_daily`. The Gold dbt
+demonstrator passed 10/10 tests; the refreshed serving project built 16/16
+models and passed 128/128 tests. These results close the selected ingestion
+gaps only; they do not complete DG-0 through DG-6 or lift the Phase 14b model
+readiness gates.
+
+## 12. Glossary
 
 | Term | Definition |
 |---|---|

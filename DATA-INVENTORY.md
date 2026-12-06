@@ -16,7 +16,6 @@ For phase status, see [README.md](README.md).
 | --- | --- |
 | ✅ Built | Implemented (code + offline tests) |
 | 📐 Design | Specified in design docs, not yet implemented |
-| 🔄 Sim | Simulation track — synthetic data, post-MVP demonstrator (ADR-09) |
 | ⭐ MVP | Core MVP (real open data) |
 
 Grain = one row per … . All facts/products conform to `dim_date` (UTC) and, where spatial, `dim_aoi`/`dim_geo`.
@@ -51,10 +50,7 @@ partitioned by `_source` + `ingest_date`. Object layout: `s3://bronze/<source>/i
 | `GFW` | Global Fishing Watch vessel **identity** search results (name/flag/IMO/type; no positions). Fixed name query, so `serving_vessel_activity` is a **demonstrator** (SG-05) | ✅ (demonstrator) |
 | `GFW_4WINGS` | GFW 4Wings area reports per maritime AOI (`AOI-GULF`, `AOI-COAST`, `IN-GUJ-COAST`, `IN-MUM`): apparent fishing effort, AIS presence, Sentinel-1 SAR detections, spatially aggregated to AOI × day × flag. Non-commercial use only | ✅ ⭐ |
 | `POWER` | NASA POWER daily weather (T2M, RH2M, WS2M, WD2M, precipitation) per AOI representative point; UTC days since 2026-11-15 (legacy rows `time_standard = LST`) | ✅ ⭐ |
-| `SWPC` | NOAA space-weather indices (Kp, Dst, solar wind) | ✅ 🔄 |
-| `CELESTRAK` | Orbital TLE/GP elements (landed every 6 h; not consumed yet — Phase 26 `orbit_object`, SG-07) | ✅ 🔄 |
 | `EMS` | Copernicus EMS activation footprints (file upload). **Upload path does not reach Silver** (SG-08); `ref_aoi` comes from the in-repo seed | 📐 |
-| `TELEMETRY` | Synthetic spacecraft telemetry stream | 📐 🔄 |
 
 ---
 
@@ -74,17 +70,6 @@ Cleaned, deduplicated, unit-standardized, AOI-tagged. Source: `docs/data-modelin
 | `obs_index` | 1 / AOI / index / date | Spectral-index stats (NDVI, NDWI, NBR) + valid-pixel fraction |
 | `ref_aoi` | 1 / EMS footprint | Copernicus EMS activation areas (reference dimension) |
 
-### Simulation Track 🔄
-
-| Entity | Grain | Contains |
-| --- | --- | --- |
-| `dim_satellite` | 1 / satellite | Normalized spacecraft identity |
-| `dim_sensor` | 1 / sensor | Standardized sensor registry |
-| `dim_mission` | 1 / mission | Mission metadata |
-| `fact_launch_event` | 1 / launch | Launch event facts |
-| `orbit_trajectory` | 1 / sat / timestamp | Orbital position time series |
-| `dim_ground_station` | 1 / station | Ground-station registry |
-
 ---
 
 ## 3. Gold — Star Schema (facts, dimensions, KPI aggregates)
@@ -100,9 +85,6 @@ Source: `docs/data-modeling/04-gold-layer.md`, `05-star-schemas.md`.
 | `fact_vessel_activity` | 1 / vessel / day | Identity sample + suspicious flag (UC-18 demonstrator) | ✅ |
 | `fact_maritime_activity_daily` | 1 / maritime AOI / day | Fishing hours/vessels, presence hours/vessels, SAR detections + unmatched share; `not_published` when GFW has not released a day | ✅ ⭐ |
 | `fact_scene_catalog` | 1 / scene | Imagery metadata + searchability score (UC-25) | ✅ ⭐ |
-| `fact_launch` | 1 / launch | Launch success/delay metrics | 🔄 |
-| `fact_sat_health` | 1 / sat / day | Health score + anomaly count | 🔄 |
-| `fact_weather_impact` | 1 / sat / storm window | Geomagnetic-to-anomaly correlation | 🔄 |
 
 ### Dimensions
 
@@ -113,8 +95,6 @@ Source: `docs/data-modeling/04-gold-layer.md`, `05-star-schemas.md`.
 | `dim_aoi` | 1 / AOI | Curated AOI footprint + analysis `region` (UAE-GULF / INDIA / US-LEGACY) |
 | `dim_vessel` | 1 / vessel identity | Maritime vessel registry |
 | `dim_provider` | 1 / provider | Data/launch provider registry |
-| `dim_satellite` 🔄 | 1 / spacecraft | Satellite/mission identity |
-| `dim_mission` 🔄 | 1 / mission | Mission metadata |
 
 ### KPI / Aggregate tables
 
@@ -126,8 +106,6 @@ Source: `docs/data-modeling/04-gold-layer.md`, `05-star-schemas.md`.
 | `kpi_fishing_daily` | Daily maritime KPIs (vessels, suspicious events, fishing hours) | ✅ ⭐ |
 | `kpi_catalog_quality` | Scene metadata completeness % + searchable count per collection | ✅ ⭐ |
 | `kpi_aoi_validation` | EMS ground-truth corroboration + evidence days per AOI | ✅ ⭐ |
-| `kpi_launch_monthly` | Monthly launch performance per provider | 🔄 |
-| `kpi_mission` | Mission success metrics (objective %, uptime) | 🔄 |
 
 ---
 
@@ -162,15 +140,6 @@ Pre-denormalized, contract-tested (dbt schema tests + Python unit tests). Source
 | `dim_vessel` | Business-named vessel dimension (registry attributes) |
 | Metric registry (`semantic.METRICS`) | Canonical KPI definitions shared by BI, API, RAG |
 
-### Simulation track products 🔄
-
-| Product | Grain | Contains |
-| --- | --- | --- |
-| `serving_sat_health` | 1 / satellite / day | Daily health score + status band (nominal/degraded/critical) |
-| `stream_sat_health_1m` | 1 / satellite / minute | Near-real-time telemetry aggregates + anomaly rate (1-min window) |
-| `serving_launch_monthly` | 1 / provider / month | Monthly launch performance (success rate, delays) |
-| `serving_weather_impact` | 1 / day | Geomagnetic activity (Kp, storms) + telemetry anomaly correlation |
-
 ---
 
 ## 5. BI — Dashboards & Certified Datasets
@@ -184,9 +153,6 @@ Apache Superset. Source: `bi/dashboards/`, `bi/datasets/certified-datasets.md`.
 | Executive | Leadership | `platform_daily`, `aoi_validation` | ✅ ⭐ |
 | Earth Observation | EO / Maritime ops (RLS) | `wildfire_daily`, `flood_daily`, `scene_catalog`, `vessel_activity` | ✅ ⭐ |
 | Platform Operations | Engineers / Stewards | `catalog_quality` + observability metrics | ✅ ⭐ |
-| Satellite Operations | Demo | `sat_health` | 🔄 |
-| Launch Operations | Demo | `launch_monthly` | 🔄 |
-| Space Weather | Demo | `weather_impact` | 🔄 |
 
 ### Certified datasets (BI semantic datasets)
 
@@ -200,9 +166,6 @@ Apache Superset. Source: `bi/dashboards/`, `bi/datasets/certified-datasets.md`.
 | `aoi_validation` | `serving.serving_aoi_validation` | AOI | 1h | ✅ ⭐ |
 | `platform_daily` | `serving_agg.mv_kpi_platform_daily` | day | 15m | ✅ ⭐ |
 | `catalog_quality` | `serving.serving_scene_catalog` | collection | 1h | ✅ ⭐ |
-| `sat_health` | `gold.fact_sat_health` (DuckDB httpfs) | sat/day | — | 🔄 |
-| `launch_monthly` | `gold.kpi_launch_monthly` (DuckDB httpfs) | provider/month | — | 🔄 |
-| `weather_impact` | `gold.fact_weather_impact` (DuckDB httpfs) | day | — | 🔄 |
 
 ---
 
@@ -216,11 +179,6 @@ gates materialization and online access.
 
 | Feature group | Example features | Source / grain | Status |
 | --- | --- | --- | --- |
-| Satellite health | health score, anomaly density, voltage drift | Gold `fact_sat_health`, satellite/day | Demo-only; seed is synthetic |
-| Mission operations | uptime fraction, anomaly count | Mission Gold source, mission/time | Blocked: WP0 |
-| Orbit stability | altitude drift, velocity variance, decay rate | Orbit Gold source, satellite/time | Blocked: WP0 source inventory |
-| Launch performance | launch count, success rate, cadence | Gold `kpi_launch_monthly`, provider/month | Blocked: WP0 source/freshness evidence |
-| Space weather | max/mean Kp, storm count | Gold `fact_weather_impact`, scope/day | Blocked: WP0 lineage/source nature |
 | Wildfire AOI | detections, FRP, EMS corroboration | Gold `kpi_wildfire_aoi_daily`, AOI/day | Blocked: WP1 45/98 reconciliation |
 | Spectral index | NDVI/NDWI/NBR, valid-pixel fraction | Silver `silver_index`, AOI/day | Blocked: WP2; no validated rows |
 | Scene catalog | cloud cover, completeness, searchable | Gold `fact_scene_catalog`, scene | Restricted to catalog discovery; stale dates flagged |
@@ -260,9 +218,8 @@ Chunk schema: `chunk_id`, `embedding`, `source_ref` (grounding key), `text`, `me
 
 | Collection | Embedding source | Use | Status |
 | --- | --- | --- | --- |
-| Mission knowledge base | Mission docs, ADRs, reports, specs | Analyst Q&A RAG | 📐 ⭐ |
+| EO operations knowledge base | EO docs, ADRs, reports, specs | Analyst Q&A RAG | 📐 ⭐ |
 | Geo-event cards | Fire/flood/change-detection event cards | Situational Q&A over events | 📐 ⭐ |
-| Telemetry anomaly summaries | Anomaly descriptions + context | Semantic search on telemetry events | 📐 🔄 |
 
 ---
 
@@ -281,11 +238,11 @@ idempotent upserts (`INSERT ... ON CONFLICT DO UPDATE`). Source:
 | --- | --- | --- | --- |
 | `master_run` | 1 / `platform_master_pipeline` run | Rollup: status, timing, the `batch_run_id`/`streaming_run_id` it triggered | ✅ Built |
 | `batch_run` | 1 / `platform_batch_pipeline` run | Rollup: status, timing, `total_rows` summed across its 4 stage headers | ✅ Built |
-| `ingestion_run` / `ingestion_run_detail` | 1 / run; 1 / API source per run | Batch-ingestion stage header + per-source status/rows/error (`SWPC`, `FIRMS`, `OPENAQ:AOI-DXB`, `TROPOMI:AOI-AUH:NO2`, …) | ✅ Built |
+| `ingestion_run` / `ingestion_run_detail` | 1 / run; 1 / API source per run | Batch-ingestion stage header + per-source status/rows/error (`FIRMS`, `OPENAQ:AOI-DXB`, `TROPOMI:AOI-AUH:NO2`, …) | ✅ Built |
 | `transformation_run` / `transformation_run_detail` | 1 / run; 1 / Silver entity or Gold mart per run | Bronze→Silver→Gold stage header + per-unit row counts (`silver_fire`, `gold_kpi_wildfire_aoi_daily`, `gold_dbt_demonstrator`, …) | ✅ Built |
 | `serving_run` / `serving_run_detail` | 1 / run; 1 / serving dbt model per run | Gold→serving stage header + per-model row counts (`serving_wildfire_daily`, `mv_kpi_platform_daily`, …) | ✅ Built |
 | `bi_run` / `bi_run_detail` | 1 / run; 1 / Superset dataset per run | BI-refresh stage header + per-dataset refresh status | ✅ Built |
-| `streaming_run` / `streaming_run_detail` | 1 / run; 1 / streaming unit per run | Streaming-pipeline header + per-unit status/rows (`telemetry_produce`, `raw_ingest_consumer`, `validation_consumer`, `stream_sat_health_1m`) | ✅ Built |
+| `streaming_run` / `streaming_run_detail` | 1 / run; 1 / streaming unit per run | Streaming-pipeline header + per-unit status/rows (`fire_replay_produce`, `raw_ingest_consumer`, `validation_consumer`, `stream_fire_aoi_1h`) | ✅ Built |
 
 ---
 

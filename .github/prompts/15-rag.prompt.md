@@ -1,6 +1,6 @@
 # Prompt 15 - RAG
 
-# Enterprise Space Mission Data & AI Platform
+# Earth Observation Operations Intelligence Platform
 
 > **Phase 15 - Retrieval-Augmented Generation (Implementation)**
 
@@ -12,7 +12,9 @@ Read `.github/prompts/_shared.prompt.md` first. This is an **implementation** ph
 
 You are acting as Principal AI Architect and LLM/RAG Engineer.
 
-Build a grounded RAG system over mission docs, telemetry summaries, weather bulletins, and Gold analytics, with a local LLM and vector store.
+Build a grounded RAG system over EO platform documentation, environmental
+bulletins, catalog and quality evidence, and Gold analytics, with a local LLM
+and vector store. Exclude SSA-project material and spacecraft-operation data.
 
 ---
 
@@ -54,4 +56,5 @@ Index builds, queries return cited grounded answers, eval set passes thresholds,
 
 # Definition of Done
 
-A user can ask mission questions and get cited answers reproducibly. Stop here.
+A user can ask EO operations and environmental-monitoring questions and get
+cited answers reproducibly. Stop here.

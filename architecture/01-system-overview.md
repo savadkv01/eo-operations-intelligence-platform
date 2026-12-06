@@ -5,13 +5,13 @@
 
 ## Purpose
 
-This document provides the high-level overview of the Space Mission Data & AI Platform. It establishes the system purpose, capabilities, major subsystems, data flow principles, and the real-time versus batch processing strategy that govern the rest of the architecture.
+This document provides the high-level overview of the Earth Observation Operations Intelligence platform. It establishes the system purpose, capabilities, major subsystems, data flow principles, and the batch and event-driven processing strategy that govern the rest of the architecture.
 
-The platform is an enterprise-style, portfolio-grade simulation inspired by NASA mission systems, ESA Earth observation systems, MBRSC space analytics, Space42 geospatial AI, Bayanat geospatial intelligence, and Yahsat satellite communication systems. It is constrained to open-source tooling and a 16 GB RAM local Docker environment.
+The platform is an enterprise-style, portfolio-grade Earth-observation system using open data and open-source tooling on a 16 GB RAM local Docker environment.
 
 ## System Purpose
 
-The platform provides a governed, end-to-end path from raw satellite, Earth observation, weather, and maritime inputs to operational mission-support insight. It enables analysts and mission-support teams to detect high-impact events, prioritize response, investigate evidence, and measure operational outcomes.
+The platform provides a governed, end-to-end path from Earth-observation, environmental, and maritime inputs to decision-support insight. It enables analysts to detect and prioritize high-impact events, investigate evidence, and measure operational outcomes.
 
 The scope aligns with the Phase 1 Earth Observation Operations Intelligence MVP: wildfire monitoring, flood assessment, illegal fishing detection, disaster damage prioritization, change detection, and image catalog quality.
 
@@ -19,12 +19,12 @@ The scope aligns with the Phase 1 Earth Observation Operations Intelligence MVP:
 
 | Capability | Description |
 | --- | --- |
-| Multi-source ingestion | Collect satellite telemetry-adjacent, EO imagery, AIS/maritime, weather, and metadata feeds. |
+| Multi-source ingestion | Collect FIRMS fire detections, EO imagery metadata, maritime activity, weather, and environmental data. |
 | Medallion curation | Organize data into Bronze, Silver, and Gold layers with quality enforcement. |
-| Streaming + batch analytics | Support near-real-time monitoring and large-scale historical reprocessing. |
+| Streaming + batch analytics | Demonstrate event-driven FIRMS processing alongside scheduled ingestion and historical reprocessing. |
 | Geospatial analytics | Perform change detection, event localization, and spatial prioritization. |
-| Predictive analytics | Train and serve models for anomaly detection and alert ranking. |
-| LLM + RAG assistance | Provide retrieval-augmented analyst assistance over curated mission data. |
+| Predictive analytics | Support EO event prioritization and environmental trend analysis as data and validation permit. |
+| LLM + RAG assistance | Provide retrieval-augmented analyst assistance over curated EO and environmental data. |
 | Observability | Track pipeline health, data quality, and model behavior. |
 | Governance | Maintain metadata, lineage, and access control across the platform. |
 

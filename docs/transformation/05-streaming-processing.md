@@ -1,54 +1,73 @@
-# 05 - Streaming Transformation Design
+# 05 — FIRMS Streaming Transformation Design
 
-> **Phase 9 - Data Transformation** · Document 05 of 19
+> **Phase 9 — Data Transformation** · Document 05 of 19
 
-## Purpose
+## Purpose and latency
 
-Near-real-time Silver enrichment of cleaned ingestion topics using Spark Structured Streaming. Targets second-scale rollups (e.g. per-satellite anomaly counts per minute) without a separate streaming framework.
+The streaming transformation consumes validated NASA FIRMS active-fire
+detections and demonstrates AOI attribution plus event-time aggregation. FIRMS
+near-real-time availability is delayed by hours and arrives in satellite-pass
+bursts; the system does not promise sub-minute fire alerts. Batch Gold remains
+the authoritative reporting path.
 
-## Pipeline
+Implementation: [`transformation/streaming/spark_streaming.py`](../../transformation/streaming/spark_streaming.py).
+
+## Flow and output grain
 
 ```mermaid
 flowchart LR
-    K["Kafka: telemetry.satellite.cleaned"] --> R["readStream (kafka)"]
-    R --> P["from_json → typed cols"]
-    P --> WT["withWatermark(event_time, 2 min)"]
-    WT --> W["window(1 min, slide 30 s) groupBy satellite_id"]
-    W --> A["agg: samples, anomaly_samples"]
-    A --> S["writeStream → Parquet (append) + checkpoint"]
+    K["Kafka: eo.fire.detections.cleaned"] --> P["Parse FIRMS event time / coordinates / FRP"]
+    P --> AOI["Attribute with shared AOI reference"]
+    AOI --> WM["6h event-time watermark"]
+    WM --> W["1h tumbling window × aoi_key"]
+    W --> A["detections, mean_frp, max_frp"]
+    A --> S["Silver: stream_fire_aoi_1h"]
+    S -. "daily count check" .-> G["Gold: kpi_wildfire_aoi_daily"]
 ```
 
-Code: [transformation/streaming/spark_streaming.py](../../transformation/streaming/spark_streaming.py)
+Silver rows contain `window_start`, `window_end`, `aoi_key`, `detections`,
+`mean_frp`, and `max_frp`. Attribution uses the shared
+`transformation/seeds/aoi_reference.geojson`: each detection is assigned to
+one reporting AOI plus any containing event overlays, matching the Gold
+attribution convention.
 
-## Micro-batch Processing
+## Window and watermark policy
 
-- Trigger: `processingTime = 30 s` — each micro-batch processes newly-arrived events.
-- Append output mode emits finalized windows once the watermark passes their end.
-- Checkpointing to `SPARK_CHECKPOINT_DIR` gives exactly-once state recovery.
-
-## Windowing Strategy
-
-| Parameter | Value | Reason |
+| Parameter | Value | Rationale |
 | --- | --- | --- |
-| window duration | 1 minute | dashboard granularity for live health |
-| slide duration | 30 seconds | overlapping windows → smoother trend |
-| watermark delay | 2 minutes | bound late telemetry without unbounded state |
+| Window | 1 hour, tumbling | Non-overlapping AOI counts can be summed to day grain |
+| Watermark | 6 hours | Bounds state while allowing for hour-scale source delay |
+| Output | Append | Finalized windows emit after watermark passes window end |
+| Checkpoint | `$SPARK_CHECKPOINT_DIR/stream_fire_aoi_1h` | Offset and state recovery |
 
-See [windowing-strategy.md](../../transformation/streaming/windowing-strategy.md) and [transformation/streaming/windowing-strategy.md].
+Watermark time is computed as `max(event_time) - 6 hours`, not current wall
+clock time. Events later than the watermark do not enter streaming output;
+they remain available in Bronze for batch recovery. Historical replay retains
+the original acquisition timestamps and is sorted deterministically; it does
+not make old observations appear current.
 
-## Late Data Handling
+## Reconciliation and interpretation
 
-- Events later than the watermark are **dropped from windowed state** (logged to metrics) — they remain available in Bronze for batch reprocessing.
-- The batch path (Phase 9 batch) is the **correctness backstop**: it reprocesses the full day and overwrites the streaming approximation in Gold.
+The manual `platform_streaming_pipeline` DAG aggregates hourly detections to
+AOI/day and compares them with `gold/kpi_wildfire_aoi_daily`. A key is within
+tolerance when its absolute difference is at most
+`max(5 detections, 25% of the Gold count)`. The check fails if there are no
+overlapping AOI/day keys or any key exceeds tolerance.
 
-## Watermark Strategy (conceptual)
+Differences are expected: FIRMS publication delay and late arrivals affect
+which windows close; Gold excludes persistent heat sources from `detections`,
+while the streaming approximation counts validated detections; event overlays
+can include a point under more than one AOI. This comparison is an operational
+sanity check, not parity certification. Gold is authoritative.
 
-Watermark = `max(event_time) − 2 min`. State for a window is retained until the watermark passes `window.end`, then the result is emitted and state evicted. This bounds memory on a 16 GB laptop.
+## Trade-offs
 
-## Streaming vs Batch Reconciliation
+- Spark Structured Streaming is retained instead of introducing a second
+  streaming engine; this shares the local Kafka/Spark/MinIO stack.
+- Hourly tumbling windows are selected over overlapping sub-minute windows
+  because FIRMS observations are not published at sub-minute cadence.
+- Replay from Bronze makes demonstrations reproducible but does not reduce
+  source latency.
 
-Streaming produces **low-latency approximate** rollups; the nightly batch produces the **authoritative** version. Gold marts mark provenance (`source = stream|batch`) so dashboards can prefer batch once available.
-
-## Cross References
-
-- [06-batch-processing.md](06-batch-processing.md) · [15-error-handling.md](15-error-handling.md) · [17-trade-offs.md](17-trade-offs.md)
+See [ingestion streaming design](../ingestion/02-streaming-design.md) and
+[windowing strategy](../../transformation/streaming/windowing-strategy.md).

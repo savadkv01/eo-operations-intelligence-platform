@@ -43,6 +43,32 @@ def test_catalog_covers_exactly_all_documented_sources():
         catalog_entries("| 1 | Only one source |")
 
 
+def test_transferred_catalog_entries_remain_without_readiness_paths():
+    entries = [{"catalog_id": number} for number in (14, 20, 44)]
+    profiles = {path: DatasetProfile(path) for path in (
+        "s3://bronze/retired_source_14", "s3://bronze/retired_source_20",
+        "s3://bronze/retired_source_44", "s3://silver/retired_entity_44",
+    )}
+    for profile in profiles.values():
+        profile.add({"_event_ts": NOW.isoformat()})
+    inventory = source_inventory(entries, profiles, {
+        "ingestion/retired/source_14.py", "ingestion/retired/source_20.py",
+        "ingestion/retired/source_44.py",
+    }, NOW)
+    for row in inventory:
+        assert not row["implemented"]
+        assert not row["analysis_ready"]
+        assert not row["expected_paths"] and not row["observed_paths"]
+    assert {14, 20, 44}.isdisjoint(CATALOG_PATHS)
+
+
+def test_lakehouse_marts_include_fire_and_climate(fire_records):
+    fire = silver_fire(fire_records).rows
+    marts = build_marts({"fire": fire}, [])
+    assert sum(row["detections"] for row in marts["kpi_eo_daily"]) == len(fire)
+    assert "fact_climate_indicator_daily" in marts
+
+
 def test_json_parser_supports_existing_ndjson_fixture_extensions():
     assert list(json_records('{"a": 1}\n{"a": 2}\n')) == [{"a": 1}, {"a": 2}]
     assert list(json_records('[{"a": 1}, {"a": 2}]')) == [{"a": 1}, {"a": 2}]

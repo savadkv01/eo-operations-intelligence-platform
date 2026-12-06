@@ -278,19 +278,31 @@ the repo, installs the ingestion + pipelines runtime deps (incl. `psycopg2`, `du
 
 | DAG | What it does | Runs | Schedule |
 | --- | --- | --- | --- |
-| `ingest_nasa_power` / `ingest_nasa_firms` / `ingest_noaa_swpc` / `ingest_celestrak_tle` / `ingest_openaq` / `ingest_tropomi` / `ingest_modis_aod` | One API connector → Bronze/MinIO | **in-process** in the Airflow container | Scheduled (per-source cadence) |
-| `transformation_medallion_batch` | 10× Bronze→Silver (sim + MVP EO + climate, Spark, run **sequentially**) → Gold lakehouse (Spark → `s3://gold`) → Gold dbt demonstrator | **dispatched into `spark-master`** via `docker exec` | Daily `0 1 * * *` |
-| `platform_batch_pipeline` | Full batch track: ingestion (every source) → transformation (10 Silver + 14 Gold marts + dbt demonstrator) → serving (dbt build) → bi (Superset dataset refresh). Logs run/row metrics to `metadata.*` — see [§14](#14-airflow-orchestrated-pipelines--run-logging-pipelines) | Mixed: ingestion + bi in-process, transformation + serving via `docker exec` | **Manual only** |
-| `platform_streaming_pipeline` | Bounded streaming demo: telemetry produce → Bronze raw-consume → validate, then a Spark Structured Streaming windowed transform (start → 2 real waves to advance the watermark → stop) | Mixed (in-process + `docker exec`) | **Manual only** |
+| `ingest_nasa_power` / `ingest_nasa_firms` / `ingest_openaq` / `ingest_tropomi` / `ingest_modis_aod` | One EO/environment API connector → Bronze/MinIO | **in-process** in the Airflow container | **Manual only** |
+| `ingest_gee_sentinel2` | Sentinel-2 scenes and indices → Bronze/MinIO | **in-process** in the Airflow container | **Manual only** |
+| `transformation_medallion_batch` | 9× Bronze→Silver (EO + climate, Spark, run **sequentially**) → 12-mart Gold lakehouse (Spark → `s3://gold`) → Gold dbt demonstrator | **dispatched into `spark-master`** via `docker exec` | **Manual only** |
+| `platform_batch_pipeline` | Full batch track: ingestion (every in-scope source) → transformation (9 Silver + 12 Gold marts + dbt demonstrator) → serving (dbt build) → bi (Superset dataset refresh). Logs run/row metrics to `metadata.*` — see [§14](#14-airflow-orchestrated-pipelines--run-logging-pipelines) | Mixed: ingestion + bi in-process, transformation + serving via `docker exec` | **Manual only** |
+| `platform_streaming_pipeline` | Bounded FIRMS stream: live or deterministic replay → Bronze raw-consume → validation/DLQ → one-hour event-time AOI aggregates in Silver | Mixed (in-process + `docker exec`) | **Manual only** |
 | `platform_master_pipeline` | Triggers `platform_batch_pipeline` fully, then `platform_streaming_pipeline` | Orchestrates the two DAGs above (`TriggerDagRunOperator`, waits for completion) | **Manual only** |
+| `feature_store_materialization` | Readiness-gated incremental Feast materialization | **in-process** in the Airflow container | **Manual only** |
 
 Steps:
 
 1. Open `http://localhost:8082`, log in as `admin` (password above).
-2. Toggle a DAG **On** (unpause) to let it run on schedule, or click **▶ Trigger DAG** for
-   an immediate run. The three `platform_*` DAGs have no schedule — they only ever run
-   when triggered (UI button or `airflow dags trigger <dag_id>`).
+2. All data DAGs are manual-only (`schedule=None`, `catchup=False`); trigger the
+   desired source DAG, `platform_batch_pipeline`, `platform_streaming_pipeline`,
+   or the `platform_master_pipeline` from the UI or with
+   `airflow dags trigger <dag_id>`.
 3. Watch progress in **Grid/Graph**; task logs are in the UI (and the `airflow-logs` volume).
+
+Batch sources and FIRMS streaming replay use independent successful-window
+watermarks with source-specific overlap at inclusive UTC date granularity.
+Failures and capped source requests do not advance the corresponding watermark;
+first runs retain bounded existing lookbacks. Individual batch DAGs,
+`platform_batch_pipeline`, and `platform_streaming_pipeline` accept optional
+`start` and `end` ISO dates in `dag_run.conf` for explicit backfills. The
+`platform_master_pipeline` uses the stored watermarks and does not forward
+explicit date overrides.
 
 > **Prerequisites.** Transformation needs Bronze seeded and `spark-master` healthy (see
 > §11). The transformation DAGs shell into the container named `space-platform-spark-master-1`
@@ -431,10 +443,10 @@ analysis. It is introduced as part of the transformation phase; a ready example
 (`duckdb` + `httpfs`/`iceberg` extensions pointed at `http://localhost:9000`) will be
 added here once that phase lands.
 
-> **Current state (Phase 9):** the full medallion flow is runnable end-to-end. **Bronze**
-> holds real landed data (raw telemetry + API objects under `bronze/<SOURCE>/ingest_date=…/`,
-> §10). **Silver** Parquet (`silver/silver_telemetry|orbit|space_weather`, plus the
-> streaming `silver/stream_sat_health_1m`) and the **Gold** dbt marts are produced by the
+> **Current state (Phase 9):** the medallion flow is runnable end-to-end. **Bronze**
+> holds real landed EO/environment API objects under `bronze/<SOURCE>/ingest_date=…/`,
+> §10. **Silver** Parquet for EO/climate entities and streaming
+> `silver/stream_fire_aoi_1h` are produced by the
 > one-command transformation pipeline in §11. The Iceberg/Spark-SQL commands above remain
 > the mechanism for ad-hoc lakehouse querying.
 
@@ -460,12 +472,16 @@ docker compose @ALL exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --boo
 
 Or use **Kafka UI** at http://localhost:8088 to browse topics, partitions, and messages.
 
+The FIRMS stream uses `eo.fire.detections.raw`, `eo.fire.detections.cleaned`,
+and `eo.fire.detections.dlq`; topic creation is driven by the centralized
+`KafkaSettings` catalogue.
+
 ---
 
 ## 10. Running the ingestion layer
 
 The ingestion code lives in [ingestion/](ingestion/README.md) (streaming producers/consumers,
-API connectors, synthetic generators, quality + Bronze landing). This section is the
+API connectors, quality + Bronze landing). This section is the
 **operator** guide for running it against the live platform.
 
 ### Why ingestion runs *inside* the Docker network
@@ -497,16 +513,19 @@ docker exec space-ingest-runner pip install -q -r ingestion/requirements.txt
 > (MinIO + API keys) are read from the mounted `infrastructure/env/.env`; the `-e`
 > endpoint overrides win because `load_dotenv` runs with `override=False`.
 
-### A) Synthetic streaming pipeline (telemetry → Bronze → cleaned/DLQ)
+### A) FIRMS streaming pipeline (FIRMS → Bronze → cleaned/DLQ)
 
 ```powershell
 # 1. Create the Kafka topics (idempotent)
 docker exec space-ingest-runner python -m ingestion.scripts.create_topics
 
-# 2. Produce N synthetic telemetry records to telemetry.satellite.raw
-docker exec space-ingest-runner python -m ingestion.streaming.producers.telemetry_producer --max 300 --rate 200
+# 2. Publish detections from the FIRMS connector, or replay recent FIRMS Bronze records.
+#    FIRMS availability is typically delayed by hours and arrives in satellite-pass bursts.
+docker exec space-ingest-runner python -m ingestion.streaming.producers.api_bridge_producer --source firms --mode live --max 300
+# For a deterministic demo from already-landed data, use this instead:
+# docker exec space-ingest-runner python -m ingestion.streaming.producers.api_bridge_producer --source firms --mode replay --replay-days 2 --max 300
 
-# 3. Land raw telemetry in Bronze (MinIO). Size the run so it exits cleanly:
+# 3. Land raw detections in Bronze (MinIO). Size the run so it exits cleanly:
 #    consumers have no idle timeout, so --max-batches * --batch-size must cover the produced count.
 docker exec space-ingest-runner python -m ingestion.streaming.consumers.raw_ingest_consumer --batch-size 100 --max-batches 3
 
@@ -521,21 +540,16 @@ Anonymous sources need no keys; keyed sources read credentials from `infrastruct
 | Connector | Source | Auth |
 | --- | --- | --- |
 | `PowerConnector` | NASA POWER (daily weather) | anonymous |
-| `SwpcConnector` | NOAA SWPC (planetary K-index) | anonymous |
-| `CelestrakConnector` | CelesTrak GP/TLE | anonymous |
 | `FirmsConnector` | NASA FIRMS / VIIRS active fire | `FIRMS_MAP_KEY` |
 | `GfwConnector` | Global Fishing Watch (vessel identity) | `GFW_API_TOKEN` |
 | `SentinelHubConnector` | Sentinel Hub Catalog (STAC scene metadata) | `SENTINELHUB_CLIENT_ID` / `_SECRET` |
 
 ```powershell
-# Land a batch from any connector to Bronze (example: NASA POWER + NOAA SWPC + CelesTrak)
+# Land an anonymous-source batch to Bronze (example: NASA POWER)
 docker exec space-ingest-runner python -c "
 from ingestion.batch.ingest_task import run_connector_to_bronze
 from ingestion.api.nasa_power import PowerConnector
-from ingestion.api.noaa_swpc import SwpcConnector
-from ingestion.api.celestrak import CelestrakConnector
-for c in (PowerConnector(), SwpcConnector(), CelestrakConnector()):
-    print(run_connector_to_bronze(c))
+print(run_connector_to_bronze(PowerConnector()))
 "
 
 # Keyed sources (keys must be set in infrastructure/env/.env)
@@ -543,16 +557,15 @@ docker exec space-ingest-runner python -c "
 from ingestion.batch.ingest_task import run_connector_to_bronze
 from ingestion.api.nasa_firms import FirmsConnector
 from ingestion.api.gfw import GfwConnector
-print(run_connector_to_bronze(FirmsConnector(), source='VIIRS_SNPP_NRT', area='-10,-10,10,10', days=1))
+print(run_connector_to_bronze(FirmsConnector(), source='VIIRS_NOAA20_NRT', area='-10,-10,10,10', days=1))
 print(run_connector_to_bronze(GfwConnector(), query='Maria', limit=20))
 "
 ```
 
-The two frequently-updating sources can instead be **bridged to Kafka** (request/response → stream):
+FIRMS is the only supported source for the streaming bridge:
 
 ```powershell
-docker exec space-ingest-runner python -m ingestion.streaming.producers.api_bridge_producer --source swpc       # -> space.weather.events
-docker exec space-ingest-runner python -m ingestion.streaming.producers.api_bridge_producer --source celestrak  # -> orbit.position.stream
+docker exec space-ingest-runner python -m ingestion.streaming.producers.api_bridge_producer --source firms --mode live
 ```
 
 ### Verify the run
@@ -563,7 +576,7 @@ docker exec space-ingest-runner python -c "
 from kafka import KafkaConsumer
 from kafka.structs import TopicPartition as TP
 c=KafkaConsumer(bootstrap_servers='kafka:9092')
-for t in ['telemetry.satellite.raw','telemetry.satellite.cleaned','telemetry.satellite.dlq','space.weather.events','orbit.position.stream']:
+for t in ['eo.fire.detections.raw','eo.fire.detections.cleaned','eo.fire.detections.dlq']:
     ps=c.partitions_for_topic(t) or set(); tps=[TP(t,p) for p in ps]
     print(t, sum(c.end_offsets(tps).values()) if tps else 0)
 c.close()"
@@ -573,7 +586,7 @@ docker exec space-ingest-runner python -c "
 import boto3; from botocore.config import Config
 from ingestion.config.settings import settings as s
 cl=boto3.client('s3',endpoint_url=s.minio.endpoint,aws_access_key_id=s.minio.access_key,aws_secret_access_key=s.minio.secret_key,region_name=s.minio.region,config=Config(s3={'addressing_style':'path'}))
-for p in ['telemetry/','POWER/','SWPC/','CELESTRAK/','FIRMS/','GFW/','SENTINELHUB/']:
+for p in ['POWER/','FIRMS/','GFW/','SENTINELHUB/','OPENAQ/']:
     objs=cl.list_objects_v2(Bucket='bronze',Prefix=p).get('Contents',[])
     print(p, len(objs), 'objs', sum(o['Size'] for o in objs), 'bytes')"
 ```
@@ -621,33 +634,17 @@ required env (`MINIO_ENDPOINT`, `MINIO_ROOT_USER/PASSWORD`, `KAFKA_BOOTSTRAP`,
 > **First `up` builds the image** (installs dbt, ~6 min) then caches it; the Ivy jar
 > cache (`spark-ivy` volume) means the S3A/Kafka connectors download only once.
 
-### Step 0 — seed Bronze (only after a fresh start or `down -v`)
+### Step 0 — Prepare Bronze from in-scope sources
 
-Silver reads enveloped Bronze NDJSON from `s3://bronze/{satellite_telemetry,orbit_position,space_weather}/`.
-Bronze survives stop/start and `down`/`up`, so seed only when the MinIO volume is empty
-(first boot or after a reset). Generate the records inside `spark-master` (it has the
-ingestion code), then upload with a one-off `mc` client:
-
-```powershell
-$REPO = "c:\D Drive\Projects\DE\Projects\space-data-ai-platform"
-
-# 1. Generate enveloped Bronze NDJSON into the bind-mounted transformation dir
-docker compose @ALL exec -u root spark-master `
-  python3 -m transformation.scripts.seed_bronze_lake `
-  --records 120 --out /opt/spark/work-dir/transformation/.bronze_seed
-
-# 2. Upload each dataset to s3://bronze/<dataset>/ (reuse $u/$p from §7)
-foreach ($d in 'satellite_telemetry','orbit_position','space_weather') {
-  docker run --rm --network space-data-net -v "${REPO}:/work" `
-    -e MC_HOST_local="http://${u}:${p}@minio:9000" minio/mc `
-    cp "/work/transformation/.bronze_seed/$d.json" "local/bronze/$d/$d.json"
-}
-```
+The simulation-track seed generator was removed. Populate Bronze by running the
+real EO/environment connectors in §10 before starting Silver transformations.
+MinIO runtime contents are separate from repository code; do not remove legacy
+objects until the archive and WS-4 cleanup checklist are complete.
 
 ### A) Batch pipeline — Bronze → Silver → Gold (one command)
 
 ```powershell
-# Runs every Silver job (sim + MVP EO, one at a time), then the Spark Gold
+# Runs every Silver job (EO + climate, one at a time), then the Spark Gold
 # lakehouse writer (all marts -> s3://gold), then dbt deps/run/test (demonstrator)
 docker compose @ALL exec -u root spark-master `
   bash /opt/spark/work-dir/transformation/scripts/run_pipeline.sh
@@ -657,44 +654,46 @@ Equivalent `make` targets (from the repo root; needs `make` on PATH):
 
 ```powershell
 make -C transformation pipeline-infra              # full Bronze→Silver→Gold
-make -C transformation silver-infra ENTITY=orbit   # a single Silver entity
+make -C transformation silver-infra ENTITY=fire    # a single Silver entity
 make -C transformation gold-infra                  # just the dbt Gold marts
 ```
 
-**Silver entities** (`run_silver.py <entity>`): simulation track `telemetry`,
-`orbit`, `space_weather`; MVP Earth-observation `fire` (FIRMS), `vessel` (GFW),
-`scene` (Sentinel-2 via GEE / Landsat / Earthdata), `index` (Sentinel-2 NDVI/NDWI/NBR via GEE).
+**Silver entities** (`run_silver.py <entity>`): Earth-observation `fire` (FIRMS),
+`vessel` (GFW), `maritime`, `scene` (Sentinel-2 via GEE / Landsat / Earthdata),
+`index` (Sentinel-2 NDVI/NDWI/NBR via GEE), and climate `air_quality`, `aerosol`,
+`atmos_column`, and `wind`.
 An absent Bronze source is skipped inside `run_spark`, so a partial ingest still
 produces Silver. EO Silver rows carry all-null columns; explicit Spark schemas
 (`_silver_spark_schema`) + `coerce_rows_to_schema` make the Parquet write
 deterministic.
 
-**Gold lakehouse** (`run_gold.py`): materialises all ten business-ready marts to
+**Gold lakehouse** (`run_gold.py`): materialises all 12 business-ready marts to
 `s3://gold/<table>/*.parquet` — the **only** serving source. It reuses the tested
 pure-Python `silver_to_gold` rules (point-in-polygon AOI attribution can't be
 expressed in dbt SQL, ADR-SV-01) and loads the Copernicus-EMS AOI reference seed
 (`transformation/seeds/aoi_reference.geojson`) as `ref_aoi` + validation ground
 truth. Marts: `kpi_wildfire_aoi_daily`, `kpi_flood_aoi_daily`,
-`fact_vessel_activity`, `fact_scene_catalog`, `kpi_eo_daily`, `kpi_aoi_validation`,
-`ref_aoi` (MVP EO) + `fact_sat_health`, `kpi_launch_monthly`, `fact_weather_impact`
-(sim). Marts with no source data land an empty (0-row) Parquet so the serving
-contract stays stable.
+`fact_vessel_activity`, `fact_maritime_activity_daily`, `fact_scene_catalog`,
+`kpi_eo_daily`, `kpi_aoi_validation`, `ref_aoi`, `fact_air_quality_daily`,
+`fact_dust_event_daily`, `fact_climate_indicator_daily`, and
+`fact_vegetation_health_daily`. Marts with no
+source data land an empty (0-row) Parquet so the serving contract stays stable.
 
 Expected: each `silver_*` lands `_SUCCESS` + Parquet in `s3://silver/`; the Gold
-writer logs `wrote gold/<table>: N row(s)` for all ten marts to `s3://gold/`; the
-dbt demonstrator reports `run PASS` + `test PASS`. The Gold DuckDB warehouse (sim
-demonstrator) persists at `transformation/dbt/space.duckdb`.
+writer logs `wrote gold/<table>: N row(s)` for all 12 marts to `s3://gold/`; the
+dbt demonstrator reports `run PASS` + `test PASS`. The dbt demonstrator warehouse
+persists at `transformation/dbt/space.duckdb`.
 
 ### B) Streaming job — Kafka → Silver windows
 
-Reads `telemetry.satellite.cleaned` (produced in §10), computes 1-minute sliding health
-windows, and writes Parquet to `s3://silver/stream_sat_health_1m/`. It runs continuously
-(`awaitTermination`), so launch it detached and stop it when done:
+Reads `eo.fire.detections.cleaned` (produced in §10), assigns detections to the shared
+AOI reference, computes one-hour tumbling event-time windows with a six-hour watermark,
+and writes Parquet to `s3://silver/stream_fire_aoi_1h/`. FIRMS source availability is
+typically delayed by hours; this is not a sub-minute alerting path. The query runs
+continuously (`awaitTermination`); use the manual streaming DAG for a bounded run:
 
 ```powershell
-# Launch the streaming query (long-running — runs until stopped)
-make -C transformation stream-infra
-# …or directly:
+# Direct launch (long-running — the manual DAG also handles startup, replay, and stop)
 docker compose @ALL exec -u root spark-master /opt/spark/bin/spark-submit `
   --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.9,org.apache.hadoop:hadoop-aws:3.3.4 `
   --conf spark.jars.ivy=/tmp/.ivy2 --conf spark.sql.extensions= `
@@ -702,9 +701,10 @@ docker compose @ALL exec -u root spark-master /opt/spark/bin/spark-submit `
   /opt/spark/work-dir/transformation/scripts/run_stream.py
 ```
 
-> Append-mode windows only flush once the watermark passes a window's end, so the first
-> Parquet file is empty and real rows appear after 2–3 triggers. Produce a second wave of
-> (later-timestamped) telemetry to advance the watermark, then re-list `s3://silver/stream_sat_health_1m/`.
+> Append-mode windows flush once the watermark passes a window's end. Recent FIRMS
+> observations may therefore remain pending for up to the configured six-hour event-time
+> delay; older events in a Bronze replay can close earlier windows. Do not retimestamp
+> replayed records to force output.
 
 ### C) Serving data products — Gold → dbt products
 
@@ -743,12 +743,12 @@ docker @MC ls local/gold
 
 # Query the Gold DuckDB warehouse (root-owned; query as root)
 docker compose @ALL exec -u root spark-master `
-  python3 -c "import duckdb; c=duckdb.connect('/opt/spark/work-dir/transformation/dbt/space.duckdb'); print(c.execute('select * from gold.fact_sat_health').fetchall())"
+  python3 -c "import duckdb; c=duckdb.connect('/opt/spark/work-dir/transformation/dbt/space.duckdb'); print(c.execute('select * from gold.kpi_wildfire_aoi_daily limit 5').fetchall())"
 ```
 
 | Symptom | Likely cause / fix |
 | --- | --- |
-| Silver job fails with `Path does not exist: s3a://bronze/…` | Bronze not seeded. Run Step 0 (only needed after a fresh start / `down -v`). |
+| Silver job fails with `Path does not exist: s3a://bronze/…` | The required in-scope Bronze source is absent. Run the relevant ingestion task in §10 before retrying. |
 | Streaming raises `No resolvable bootstrap urls` / DNS for `kafka` | `spark-master` not on `stream-net`. The hardened compose attaches it automatically — pull latest and `up -d --force-recreate spark-master`. |
 | dbt / DuckDB `Permission denied` writing `space.duckdb` | Run the job with `-u root` (the warehouse + Ivy cache are root-owned). |
 | `BlockManager` NullPointerException during Silver | Two Spark drivers ran concurrently. `run_pipeline.sh` runs entities one at a time — don't launch parallel jobs. |
@@ -815,10 +815,10 @@ docker exec space-ingest-runner python -m ingestion.scripts.create_topics
 
 See [§10](#10-running-the-ingestion-layer) for why this has to run inside the Docker network.
 
-### Step 3 — Streaming ingestion (telemetry → Bronze → cleaned/DLQ)
+### Step 3 — Streaming ingestion (FIRMS → Bronze → cleaned/DLQ)
 
 ```powershell
-docker exec space-ingest-runner python -m ingestion.streaming.producers.telemetry_producer --max 300 --rate 200
+docker exec space-ingest-runner python -m ingestion.streaming.producers.api_bridge_producer --source firms --mode replay --replay-days 2 --max 300
 docker exec space-ingest-runner python -m ingestion.streaming.consumers.raw_ingest_consumer --batch-size 100 --max-batches 3
 docker exec space-ingest-runner python -m ingestion.streaming.consumers.validation_consumer --max 300
 ```
@@ -826,14 +826,14 @@ docker exec space-ingest-runner python -m ingestion.streaming.consumers.validati
 ### Step 4 — Batch ingestion (every real API source, incl. climate)
 
 [`ingestion/scripts/run_full_batch_ingest.py`](ingestion/scripts/run_full_batch_ingest.py) is the
-one-shot "ingest everything now" driver (DAGs remain the canonical *scheduled*
-orchestration — this is the manual full-run helper):
+one-shot "ingest everything now" driver used by the manual batch DAG (and remains
+available as a manual full-run helper):
 
 ```powershell
 docker exec space-ingest-runner python -m ingestion.scripts.run_full_batch_ingest
 ```
 
-Lands SWPC, CelesTrak, NASA POWER, FIRMS (MENA box + INDIA AOI boxes), GFW,
+Lands NASA POWER, FIRMS (MENA box + INDIA AOI boxes), GFW,
 Sentinel-2 scene metadata, and — through one per-region source plan
 (`settings.climate.region_sources`, UAE-GULF and INDIA) — OpenAQ, TROPOMI,
 MODIS/VIIRS AOD, Sentinel-2 NDVI/NDWI, and GFW 4Wings to Bronze (see
@@ -848,6 +848,10 @@ misses the previous day's late passes. OpenAQ pages each sensor newest-first in
 3-day windows under a per-sensor request budget, so a cap drops the oldest days,
 never the newest. Any request truncated by a cap is returned (and logged by the
 batch DAG) as `coverage = capped` with `coverage_notes`.
+
+The standalone CLI above uses its bounded rolling defaults and does not persist
+per-source watermarks. Use the Airflow batch DAG or `platform_master_pipeline`
+for watermark-based on-demand resumption.
 
 #### Step 4b — One-off regional backfill (UAE-GULF / INDIA)
 
@@ -880,56 +884,36 @@ docker exec -w /opt/airflow/repo -e PYTHONPATH=/opt/airflow/repo space-platform-
 Do not backfill a second VIIRS satellite over days already covered by another:
 the satellite is part of the Silver fire key, so that would double count.
 
-### Step 5 — Seed the simulation-track Bronze entities (fresh start / `down -v` only)
-
-Bronze survives `stop`/`start` and `down`/`up`, so skip this step unless the MinIO
-volume is empty:
-
-```powershell
-docker exec space-ingest-runner python -m transformation.scripts.seed_bronze_lake --records 120
-$u = (Select-String '../env/.env' -Pattern '^MINIO_ROOT_USER=').Line.Split('=')[1]
-$p = (Select-String '../env/.env' -Pattern '^MINIO_ROOT_PASSWORD=').Line.Split('=')[1]
-foreach ($d in 'satellite_telemetry','orbit_position','space_weather') {
-  docker run --rm --network space-ops-net -v "${REPO}/.bronze_seed:/seed" `
-    -e MC_HOST_local="http://${u}:${p}@minio:9000" minio/mc `
-    cp "/seed/$d.json" "local/bronze/$d/$d.json"
-}
-```
-
-### Step 6 — Transformation: Bronze → Silver → Gold (batch, incl. climate)
+### Step 5 — Transformation: Bronze → Silver → Gold (batch, incl. climate)
 
 ```powershell
 docker exec -u root space-platform-spark-master-1 bash /opt/spark/work-dir/transformation/scripts/run_pipeline.sh
 ```
 
-Runs every Silver entity (sim `telemetry`/`orbit`/`space_weather` + MVP EO
-`fire`/`vessel`/`scene`/`index` + climate `air_quality`/`aerosol`/`atmos_column`) one at a
-time, the Spark Gold-lakehouse writer (14 marts → `s3://gold`), then the dbt-duckdb
+Runs every EO and climate Silver entity (`fire`/`vessel`/`maritime`/`scene`/`index`/
+`air_quality`/`aerosol`/`atmos_column`/`wind`) one at a time, the Spark Gold-lakehouse
+writer (12 marts → `s3://gold`), then the dbt-duckdb
 demonstrator (`dbt deps && dbt run && dbt test`). See [§11-A](#a-batch-pipeline--bronze--silver--gold-one-command)
 for expected output and the full mart list. Launch it detached (`docker exec -u root -d ...`)
 and tail the log if you don't want to block the shell — first run downloads Ivy jars (~minutes).
 
-### Step 7 — Transformation: streaming (Kafka → Silver windows)
+### Step 6 — Transformation: streaming (FIRMS Kafka → AOI Silver windows)
 
-Long-running (`awaitTermination`); launch detached. The configured window is 1 minute
-with a 30-second slide and 2-minute watermark. Space the later-timestamped second wave
-at least 3.5 minutes after the first, then allow 60 seconds for micro-batches to flush
-append-mode windows before stopping. Because the query uses `startingOffsets=latest`,
-produce the first wave only after the log reports `streaming query started`.
+The manual `platform_streaming_pipeline` DAG starts Spark, replays recent Bronze FIRMS
+records with their original event timestamps, lands raw Bronze, validates to cleaned/DLQ,
+and writes one-hour AOI windows. It then reconciles streaming AOI/day counts with
+`kpi_wildfire_aoi_daily`. Run the Gold batch pipeline first so the comparison target
+exists. The acceptance tolerance is `max(5 detections, 25% of Gold detections)` per
+AOI/day. Differences can reflect FIRMS hour-scale publication delay, late events,
+persistent-heat filtering in Gold, and event-overlay attribution. Gold remains authoritative.
 
 ```powershell
-docker exec -u root -d space-platform-spark-master-1 /opt/spark/bin/spark-submit `
-  --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.9,org.apache.hadoop:hadoop-aws:3.3.4 `
-  --conf spark.jars.ivy=/tmp/.ivy2 --conf spark.sql.extensions= `
-  --conf spark.driver.host=localhost --conf spark.driver.bindAddress=127.0.0.1 `
-  /opt/spark/work-dir/transformation/scripts/run_stream.py
-# ...produce the second wave at least 3.5 min after the first; wait 60s, then:
-docker exec space-platform-spark-master-1 pkill -f SparkSubmit
+docker compose @ALL exec airflow airflow dags trigger platform_streaming_pipeline
 ```
 
 See [§11-B](#b-streaming-job--kafka--silver-windows) for details.
 
-### Step 8 — Serving: Gold → dbt data products
+### Step 7 — Serving: Gold → dbt data products
 
 ```powershell
 Set-Location "c:\D Drive\Projects\DE\Projects\space-data-ai-platform"
@@ -942,21 +926,21 @@ docker run --rm --network space-data-net --user root --entrypoint bash `
 ```
 
 Expect `dbt run` to build every `serving_*` model + `mv_kpi_platform_daily`/`mv_kpi_climate_daily`
-and `dbt test` to report `PASS=52`. Serving reads **only** `s3://gold/<table>/*.parquet`, so Step 6 must
+and `dbt test` to report `PASS=52`. Serving reads **only** `s3://gold/<table>/*.parquet`, so Step 5 must
 run first. **`SERVING_DUCKDB_PATH` must point at the bind-mounted `/work/serving/dbt/serving.duckdb`**
 (not a container-local `/tmp` path) — that file is the same one `bi.yml` mounts read-only into
 Superset (`/opt/serving/serving_products.duckdb`), so building anywhere else leaves the BI
 dashboards on stale data. See [§11-C](#c-serving-data-products--gold--dbt-products).
 
-### Step 9 — BI: Superset
+### Step 8 — BI: Superset
 
 Superset (started in Step 1 via `--profile bi`) reads the persistent
 `serving/dbt/serving.duckdb` file mounted read-only into the container — no extra step
-needed once Step 8 has built it (with the correct `SERVING_DUCKDB_PATH`, see above). Open
+needed once Step 7 has built it (with the correct `SERVING_DUCKDB_PATH`, see above). Open
 **http://localhost:8089** (login `admin` / `SUPERSET_ADMIN_PASSWORD` from
 `infrastructure/env/.env`, see [§5](#5-service-urls--login-guidance)) and confirm the
 dashboards render with fresh numbers: Executive, Earth Observation, Air Quality & Dust,
-Climate Indicators, Weather, Imagery & Catalog Quality, Simulation Track.
+Climate Indicators, Weather, and Imagery & Catalog Quality.
 
 **First time only (or after adding new BI assets in `bi/superset/`)** — the dashboards/
 datasets/charts are checked in as YAML (`bi/superset/`) but are **not** auto-imported by
@@ -1011,7 +995,7 @@ serving/BI stay contract-stable downstream.
 | Sentinel-5P (TROPOMI) + MODIS/VIIRS AOD | 0 records if GEE not configured | These now use the **free Google Earth Engine** backend (`gee_s5p.py` / `gee_aod.py`) because their Sentinel Hub collections are not entitled on the free plan. Set `GEE_PROJECT` / `GEE_SERVICE_ACCOUNT` / `GEE_KEY_FILE` (see §11 preflight) to populate them |
 | `fact_air_quality_daily`, `fact_dust_event_daily`, `fact_climate_indicator_daily`, `fact_vegetation_health_daily` | 0-row Gold marts | Air-quality mart populates from OpenAQ today; the AOD/trace-gas-derived marts populate once GEE is configured. Land an empty (schema-only) Parquet by design until then |
 | NASA FIRMS | 0 detections sometimes | Real-time active-fire feed — genuinely no fires in the requested bbox/day |
-| `kpi_flood_aoi_daily`, `kpi_launch_monthly` | 0 rows | No NDWI/launch source ingested yet; the path is fully wired end to end, just no upstream data |
+| `kpi_flood_aoi_daily` | 0 rows | No validated NDWI source ingested yet; the path is wired end to end, but upstream evidence is not available |
 
 ---
 
@@ -1027,10 +1011,10 @@ trusting a dashboard number.
 | Stage | Data lives in | UI check | CLI/API check |
 | --- | --- | --- | --- |
 | Batch ingestion (Bronze) | MinIO `bronze/<SOURCE>/ingest_date=…/` | MinIO Console `:9001` | `mc ls --recursive local/bronze/<SOURCE>` |
-| Streaming ingestion (Kafka) | Topics `telemetry.satellite.*`, `space.weather.events`, … | Kafka UI `:8088` | `kafka-console-consumer.sh` / `kafka-get-offsets.sh` |
+| Streaming ingestion (Kafka) | Topics `eo.fire.detections.{raw,cleaned,dlq}` | Kafka UI `:8088` | `kafka-console-consumer.sh` / `kafka-get-offsets.sh` |
 | Batch transformation — Silver | MinIO `silver/silver_<entity>/` | MinIO Console `:9001` | DuckDB `read_parquet('s3://silver/silver_<entity>/*.parquet')` |
 | Batch transformation — Gold | MinIO `gold/<table>/` | MinIO Console `:9001` | DuckDB `read_parquet('s3://gold/<table>/*.parquet')` |
-| Streaming transformation | MinIO `silver/stream_sat_health_1m/` | MinIO Console `:9001` (+ Kafka UI consumer group) | DuckDB query + `_spark_metadata` batch count |
+| Streaming transformation | MinIO `silver/stream_fire_aoi_1h/` | MinIO Console `:9001` (+ Kafka UI consumer group) | DuckDB AOI/hour query + Gold AOI/day reconciliation |
 | Serving (dbt products) | `serving/dbt/serving.duckdb` | — (Superset Explore doubles as a UI, see below) | `dbt test` output; direct DuckDB query |
 | BI | Superset dashboards | Superset UI `:8089` | `POST /api/v1/chart/data` |
 | Orchestration | Airflow DAG runs | Airflow UI `:8082` | `docker compose @ALL logs airflow` |
@@ -1066,7 +1050,7 @@ docker exec space-ingest-runner python -c "
 import boto3; from botocore.config import Config
 from ingestion.config.settings import settings as s
 cl=boto3.client('s3',endpoint_url=s.minio.endpoint,aws_access_key_id=s.minio.access_key,aws_secret_access_key=s.minio.secret_key,region_name=s.minio.region,config=Config(s3={'addressing_style':'path'}))
-for p in ['telemetry/','POWER/','SWPC/','CELESTRAK/','FIRMS/','GFW/','SENTINELHUB/','OPENAQ/']:
+for p in ['POWER/','FIRMS/','GFW/','SENTINELHUB/','OPENAQ/']:
     objs=cl.list_objects_v2(Bucket='bronze',Prefix=p).get('Contents',[])
     print(p, len(objs), 'objs', sum(o['Size'] for o in objs), 'bytes')"
 ```
@@ -1077,10 +1061,10 @@ match the connector's `ingested N records` log line (§10).
 
 ### B) Streaming ingestion — Kafka topics
 
-**UI (Kafka UI, http://localhost:8088):** open a topic (e.g. `telemetry.satellite.raw`) →
-**Messages** tab to browse individual payloads (filter by partition/offset, or "Newest"
-first) → **Consumers** tab to see consumer-group lag (`bronze-raw-writer`,
-`telemetry-validator` should show **lag = 0** once a run finishes draining the topic).
+**UI (Kafka UI, http://localhost:8088):** open `eo.fire.detections.raw` →
+**Messages** tab to browse FIRMS payloads (filter by partition/offset, or "Newest"
+first) → **Consumers** tab to see consumer-group lag (`bronze-fire-raw-writer`,
+`firms-fire-validator` should show **lag = 0** once a bounded run drains the topic).
 The topic's **Overview** tab shows partition count and total message count at a glance.
 
 **CLI:**
@@ -1088,31 +1072,31 @@ The topic's **Overview** tab shows partition count and total message count at a 
 ```powershell
 # End offsets (total message counts) per topic
 docker compose @ALL exec -T kafka /opt/kafka/bin/kafka-run-class.sh kafka.tools.GetOffsetShell `
-  --broker-list localhost:9092 --topic telemetry.satellite.cleaned --time -1
+  --broker-list localhost:9092 --topic eo.fire.detections.cleaned --time -1
 
 # Or, from the ingestion runner (works even if the above class was removed upstream):
 docker exec space-ingest-runner python -c "
 from kafka import KafkaConsumer
 from kafka.structs import TopicPartition as TP
 c=KafkaConsumer(bootstrap_servers='kafka:9092')
-for t in ['telemetry.satellite.raw','telemetry.satellite.cleaned','telemetry.satellite.dlq']:
+for t in ['eo.fire.detections.raw','eo.fire.detections.cleaned','eo.fire.detections.dlq']:
     ps=c.partitions_for_topic(t) or set(); tps=[TP(t,p) for p in ps]
     print(t, sum(c.end_offsets(tps).values()) if tps else 0)
 c.close()"
 
 # Tail the latest few messages by hand
 docker compose @ALL exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh `
-  --bootstrap-server localhost:9092 --topic telemetry.satellite.cleaned --from-beginning --max-messages 5
+  --bootstrap-server localhost:9092 --topic eo.fire.detections.cleaned --from-beginning --max-messages 5
 ```
 
-**Checklist:** `telemetry.satellite.raw` end-offset increased by the amount you produced;
-`cleaned` + `dlq` end-offsets sum to the same amount (validation splits, never drops);
-consumer-group lag is 0 after a bounded run finishes.
+**Checklist:** the raw topic end-offset increases by the number replayed or pulled;
+cleaned + DLQ counts account for validated and rejected records, respectively; the raw
+Bronze envelopes preserve `_event_ts`; consumer-group lag is 0 after a bounded run.
 
 ### C) Batch transformation — Silver
 
 **UI (MinIO Console):** bucket `silver` → `silver_<entity>/` (e.g. `silver_air_quality`,
-`silver_telemetry`) → confirm a `_SUCCESS` marker **and** one or more
+`silver_fire`) → confirm a `_SUCCESS` marker **and** one or more
 `part-*.snappy.parquet` files with a timestamp matching your run (Parquet previews as
 binary in the console — use the CLI/DuckDB check below to see actual rows).
 
@@ -1123,7 +1107,7 @@ docker exec -u root space-platform-spark-master-1 python3 -c "
 import duckdb
 con = duckdb.connect()
 con.execute(\"install httpfs; load httpfs; set s3_endpoint='minio:9000'; set s3_access_key_id='platform_minio'; set s3_secret_access_key='platform_minio_pw'; set s3_use_ssl=false; set s3_url_style='path';\")
-for t in ['silver_telemetry','silver_orbit','silver_space_weather','silver_fire','silver_vessel','silver_scene','silver_index','silver_air_quality','silver_aerosol','silver_atmos_column']:
+for t in ['silver_fire','silver_vessel','silver_maritime','silver_scene','silver_index','silver_air_quality','silver_aerosol','silver_atmos_column','silver_wind']:
     try:
         n = con.execute(f\"select count(*) from read_parquet('s3://silver/{t}/*.parquet')\").fetchone()[0]
         print(t, n)
@@ -1138,11 +1122,11 @@ parquet parts (not left over from a previous run).
 
 ### D) Batch transformation — Gold
 
-**UI (MinIO Console):** bucket `gold` → one folder per mart (14 total: `kpi_wildfire_aoi_daily`,
-`kpi_flood_aoi_daily`, `fact_vessel_activity`, `fact_scene_catalog`, `kpi_eo_daily`,
+**UI (MinIO Console):** bucket `gold` → one folder per mart (12 total:
+`kpi_wildfire_aoi_daily`, `kpi_flood_aoi_daily`, `fact_vessel_activity`,
+`fact_maritime_activity_daily`, `fact_scene_catalog`, `kpi_eo_daily`,
 `kpi_aoi_validation`, `ref_aoi`, `fact_air_quality_daily`, `fact_dust_event_daily`,
-`fact_climate_indicator_daily`, `fact_vegetation_health_daily`, `fact_sat_health`,
-`kpi_launch_monthly`, `fact_weather_impact`). Every mart lands *some* Parquet file even
+`fact_climate_indicator_daily`, `fact_vegetation_health_daily`). Every mart lands *some* Parquet file even
 with 0 rows (schema-only, ~650–2000 bytes) — a **missing folder** means the Gold job
 never ran, not that the source was empty.
 
@@ -1153,10 +1137,10 @@ docker exec -u root space-platform-spark-master-1 python3 -c "
 import duckdb
 con = duckdb.connect()
 con.execute(\"install httpfs; load httpfs; set s3_endpoint='minio:9000'; set s3_access_key_id='platform_minio'; set s3_secret_access_key='platform_minio_pw'; set s3_use_ssl=false; set s3_url_style='path';\")
-marts = ['kpi_wildfire_aoi_daily','kpi_flood_aoi_daily','fact_vessel_activity','fact_scene_catalog',
-         'kpi_eo_daily','kpi_aoi_validation','ref_aoi','fact_air_quality_daily','fact_dust_event_daily',
-         'fact_climate_indicator_daily','fact_vegetation_health_daily','fact_sat_health',
-         'kpi_launch_monthly','fact_weather_impact']
+marts = ['kpi_wildfire_aoi_daily','kpi_flood_aoi_daily','fact_vessel_activity',
+         'fact_maritime_activity_daily','fact_scene_catalog','kpi_eo_daily',
+         'kpi_aoi_validation','ref_aoi','fact_air_quality_daily','fact_dust_event_daily',
+         'fact_climate_indicator_daily','fact_vegetation_health_daily']
 for t in marts:
     n = con.execute(f\"select count(*) from read_parquet('s3://gold/{t}/*.parquet')\").fetchone()[0]
     print(t, n)
@@ -1165,7 +1149,7 @@ for t in marts:
 
 **Checklist:** cross-check row counts against the *Known data-availability gaps* table
 above (a 0-row `fact_air_quality_daily` is expected only if OpenAQ wasn't ingested; a
-0-row mart you *do* expect data for means Step 6 needs a re-run — see §11's troubleshooting
+0-row mart you *do* expect data for means Step 5 needs a re-run — see §11's troubleshooting
 table for common causes).
 
 ### E) Streaming transformation — Kafka → Silver windows
@@ -1178,24 +1162,25 @@ UI for this driver either (see the caveat above); rely on the MinIO output + log
 
 ```powershell
 # Batch-commit count for the streaming sink (each new file = one micro-batch commit)
-docker @MC ls --recursive local/silver/stream_sat_health_1m/_spark_metadata/
+docker @MC ls --recursive local/silver/stream_fire_aoi_1h/_spark_metadata/
 
 # Row content of the windowed output
 docker exec -u root space-platform-spark-master-1 python3 -c "
 import duckdb
 con = duckdb.connect()
 con.execute(\"install httpfs; load httpfs; set s3_endpoint='minio:9000'; set s3_access_key_id='platform_minio'; set s3_secret_access_key='platform_minio_pw'; set s3_use_ssl=false; set s3_url_style='path';\")
-print(con.execute(\"select * from read_parquet('s3://silver/stream_sat_health_1m/*.parquet') order by window_start desc limit 10\").fetchall())
+print(con.execute(\"select window_start, window_end, aoi_key, detections, mean_frp, max_frp from read_parquet('s3://silver/stream_fire_aoi_1h/*.parquet') order by window_start desc limit 10\").fetchall())
 "
 
 # Tail the job log for progress / watermark advancement
 docker exec space-platform-spark-master-1 tail -n 40 /tmp/run_stream.log
 ```
 
-**Checklist:** `_spark_metadata` batch-id files increase roughly every `trigger_interval`
-(30s default) once messages are flowing; window rows appear only after the watermark
-(2 min default) passes a window's end — produce a **second**, later-timestamped wave of
-telemetry if the first window looks stuck at 0 rows (see §11-B).
+**Checklist:** output contains one-hour windows keyed by shared-seed AOI and includes
+detection count plus FRP mean/max; append rows appear only after the six-hour watermark
+passes a window end. The Airflow `stream_fire_aoi_1h` stage logs the daily AOI comparison
+against Gold. FIRMS publication latency is typically hours; replay preserves original
+event time and is not a freshness workaround (see §11-B).
 
 ### F) Serving — dbt data products
 
@@ -1256,7 +1241,7 @@ Remove-Item login.json, chart_query.json
 ```
 
 **Checklist:** dataset/dashboard lists include everything you expect (if new BI assets
-were added but never imported, see the import snippet in §12 Step 9); `chart/data`
+were added but never imported, see the import snippet in §12 Step 8); `chart/data`
 returns `"status": "success"` with a non-zero `cnt` for datasets you expect to be
 populated.
 
@@ -1271,17 +1256,20 @@ triggered* and *what gets recorded*.
 
 ### What it is
 
-- **3 DAGs**, no schedule (manual trigger only — see the table in §5):
+- **3 platform orchestration DAGs**, no schedule (manual trigger only — see the table in §5):
   `platform_batch_pipeline` (ingestion → transformation → serving → bi),
   `platform_streaming_pipeline` (bounded streaming demo), and
   `platform_master_pipeline` (triggers the batch pipeline fully, then the streaming one).
+- Batch ingestion source DAGs, the standalone transformation DAG, and feature-store
+  materialization are also manual-only.
 - **`metadata` schema in PostgreSQL** (ADR-007's already-reserved "lineage/quality"
   schema) gets 12 run-logging tables: a header table per stage
   (`ingestion_run`, `transformation_run`, `serving_run`, `bi_run`, `streaming_run`, plus
   the roll-ups `batch_run`/`master_run`) and a detail table per stage with one row **per
   source / Silver entity / Gold mart / serving model / BI dataset** processed in that
   run (`ingestion_run_detail`, `transformation_run_detail`, `serving_run_detail`,
-  `bi_run_detail`, `streaming_run_detail`). `run_id` is Airflow's own `dag_run_id`,
+  `bi_run_detail`, `streaming_run_detail`) plus `pipeline_watermark` for successful
+  per-source date windows. `run_id` is Airflow's own `dag_run_id`,
   threaded through every table so one run's whole trail is queryable by a single value;
   `parent_run_id` links a child run (e.g. the batch DAG run `platform_master_pipeline`
   triggered) back to its trigger. Every write is idempotent (`INSERT ... ON CONFLICT DO
@@ -1356,8 +1344,8 @@ equal the `sum(rows)`/`count(*)` of its own detail rows for that `run_id`; `batc
 | --- | --- |
 | A task is `up_for_retry` / `failed` right after you fixed something (env var, schema, code) | Airflow does not auto-retry a task just because you fixed the underlying cause — clear it explicitly: `airflow tasks clear -y -t <task_id> -s <exec_date> -e <exec_date> <dag_id>`. If a **downstream** task already shows `upstream_failed`, clear that one too (clearing the upstream alone does not reschedule it). |
 | `ModuleNotFoundError: No module named 'kafka.vendor.six.moves'` in a streaming task | `kafka-python==2.0.2`'s vendored `six` shim breaks under Airflow's Python 3.12. Already fixed via `pipelines/common/kafka_py312_shim.py` (imported for its side effect at the top of `streaming_pipeline_dag.py`) — if you see this again, confirm that import is still first in the file. |
-| 10 Silver tasks all show `running` at once and the `spark-master` container hits ~100% of its `mem_limit` | A DAG's Silver-entity tasks were built as a plain list without explicit `>>` chaining, so Airflow's LocalExecutor ran them all concurrently against the one Spark driver. Both `transformation_medallion_batch` and `platform_batch_pipeline`'s transformation stage now chain every entity `previous >> next` — if you add a new entity, chain it into that sequence, never as a bare parallel task. |
-| `platform_batch_pipeline` looks "stuck" for 20-40 minutes | Expected — it's making real API calls (TROPOMI/MODIS_AOD via Earth Engine, OpenAQ, Sentinel Hub) and running 10 Spark jobs sequentially. Check `metadata.ingestion_run_detail` / `transformation_run_detail` (above) to see live per-unit progress instead of waiting on the UI. |
+| 9 Silver tasks all show `running` at once and the `spark-master` container hits ~100% of its `mem_limit` | A DAG's Silver-entity tasks were built as a plain list without explicit `>>` chaining, so Airflow's LocalExecutor ran them all concurrently against the one Spark driver. Both `transformation_medallion_batch` and `platform_batch_pipeline`'s transformation stage now chain every entity `previous >> next` — if you add a new entity, chain it into that sequence, never as a bare parallel task. |
+| `platform_batch_pipeline` looks "stuck" for 20-40 minutes | Expected — it's making real API calls (TROPOMI/MODIS_AOD via Earth Engine, OpenAQ, Sentinel Hub) and running 9 Spark jobs sequentially. Check `metadata.ingestion_run_detail` / `transformation_run_detail` (above) to see live per-unit progress instead of waiting on the UI. |
 
 ---
 
@@ -1367,7 +1355,7 @@ The Feast service uses the existing PostgreSQL `feast` schema for its offline
 source tables, online store, and SQL registry. It reads the selected Gold
 scene-catalog Parquet from MinIO and the four Phase 11b climate serving
 products from the read-only `serving/dbt/serving.duckdb` file. Build that file
-using [Step 8](#step-8--serving-gold--dbt-data-products) before enabling climate
+using [Step 7](#step-7--serving-gold--dbt-data-products) before enabling climate
 sync. No new backend service is introduced.
 
 ```powershell
@@ -1410,11 +1398,11 @@ docker compose @ALL exec -T postgres psql -U platform -d platform -c `
   "select readiness_status, data_nature, count(*) from feast.source_scene_catalog group by 1,2;"
 ```
 
-### Scheduled refresh and backfill
+### On-demand refresh and backfill
 
-The hourly `feature_store_materialization` DAG uses Airflow's existing
+The manual `feature_store_materialization` DAG uses Airflow's existing
 network path to call the internal endpoint. Set a strong, private
-`FEATURE_STORE_JOB_TOKEN` in `infrastructure/env/.env` before enabling scheduled
+`FEATURE_STORE_JOB_TOKEN` in `infrastructure/env/.env` before triggering
 materialization, then start both the `core` and `feature-store` profiles. The
 token is not checked into the repository. Without it, the trigger remains
 disabled and Airflow reports a configuration error rather than silently
@@ -1435,7 +1423,7 @@ Invoke-RestMethod http://127.0.0.1:6566/internal/materialize `
 Remove-Item Env:FEATURE_STORE_JOB_TOKEN
 ```
 
-Blocked views are never materialized by scheduled or backfill requests.
+Blocked views are never materialized by manual or backfill requests.
 Readiness and freshness are returned separately: HTTP 200 is not an
 analysis-readiness certification. For per-view blockers, see
 [docs/feature-store/03-readiness-and-blockers.md](docs/feature-store/03-readiness-and-blockers.md).
@@ -1447,15 +1435,15 @@ What is operationally available today, and what each future phase will add to th
 | Phase | Adds to this runbook | Status |
 | --- | --- | --- |
 | 04 / 07 — Infrastructure | Start/stop, status, URLs, PostgreSQL & MinIO access, Kafka basics, lakehouse query *mechanisms* | ✅ Available |
-| 08 — Ingestion | §10 runner pattern; live Kafka topics + offset checks; synthetic streaming pipeline; API connectors → Bronze; Bronze object inspection | ✅ Available |
-| 09 — Transformation | §11 one-command Bronze→Silver→Gold pipeline (hardened `spark-master` image with dbt baked in); sim + MVP Earth-observation Silver entities; Spark Gold-lakehouse writer materialising all ten marts to `s3://gold` (the serving source, with the Copernicus-EMS AOI seed); Kafka→Silver structured streaming | ✅ Available |
+| 08 — Ingestion | §10 runner pattern; FIRMS live/replay Kafka pipeline + offset checks; EO/environment API connectors → Bronze; Bronze object inspection | ✅ Available |
+| 09 — Transformation | §11 one-command Bronze→Silver→Gold pipeline (hardened `spark-master` image with dbt baked in); EO/climate Silver entities; Spark Gold-lakehouse writer materialising 12 marts to `s3://gold` (the serving source, with the Copernicus-EMS AOI seed); FIRMS Kafka→Silver AOI-window streaming | ✅ Available |
 | 11 — Serving | Serving dbt data products (wildfire/flood/vessel/scene/AOI-validation + platform KPI MV) built from `s3://gold` Parquet via DuckDB+httpfs; `dbt run` + 18 contract tests | ✅ Data products available (FastAPI 🔜) |
 | 8b / 9b / 12b — Climate/dust/air-quality track | §12 full-run recipe incl. climate connectors (OpenAQ, TROPOMI, MODIS/VIIRS AOD) and climate Gold marts/BI dashboards; `preflight_infra_env.py` + `run_full_batch_ingest.py` operator scripts | ✅ Available (TROPOMI/AOD data-availability gaps — see §12) |
 | Regional tier — INDIA (2026-11-14) | §12 Step 4b `regional_ingest.py` backfill / FIRMS gap fill; `region` on every AOI product and rollup; `FIRMS_SOURCE` (NOAA-20). Evidence: [docs/validation/2026-11-14-india-regional-e2e.md](docs/validation/2026-11-14-india-regional-e2e.md) | ✅ Available |
 | Domain remediation (2026-11-15) | Non-overlapping reporting AOIs + event overlays (ADR-12); `regional_ingest.py --sources` partial backfill and a UAE-GULF region plan; FIRMS 2-day daily window; 24 h fire freshness objective; permanent-water-masked flood flags; MAIAC aerosol type; AQ plausibility QA; flare exclusion. Evidence: [docs/validation/2026-11-15-full-e2e-domain-analysis.md](docs/validation/2026-11-15-full-e2e-domain-analysis.md) §16 | ✅ Available |
 | Manual verification | §13 per-stage validation cheat-sheet (Bronze/Kafka/Silver/Gold/streaming/serving/BI), UI + CLI/API methods for each | ✅ Available |
-| Orchestration (`pipelines/`) | §14 Airflow-triggered `platform_batch_pipeline` / `platform_streaming_pipeline` / `platform_master_pipeline` DAGs (no schedule, manual only) + `metadata.*` run/row-level logging tables in PostgreSQL | ✅ Available |
-| Feature Store (13 / 13b) | §15 Feast/PostgreSQL service, 11b climate-product sync, readiness-gated online retrieval, demo/catalog materialization, PIT integration tests, and hourly Airflow trigger | ✅ Available; operational domains remain blocked per the readiness plan |
+| Orchestration (`pipelines/`) | Airflow manual-only source, batch, streaming, transformation, and feature-store DAGs + `metadata.*` run logging and per-source watermarks in PostgreSQL | ✅ Available |
+| Feature Store (13 / 13b) | §15 Feast/PostgreSQL service, climate-product sync, readiness-gated online retrieval, restricted catalog materialization, PIT integration tests, and hourly Airflow trigger | ✅ Available; operational domains remain blocked per the readiness plan |
 | AI/ML | MLflow experiment/run queries; Feast feature retrieval; model registry commands | 🔜 Add MLflow section |
 | RAG / LLM | Qdrant collection queries; Ollama model pull/run; Open WebUI usage | 🔜 Add LLM section |
 | Serving (API) | FastAPI endpoints, auth, example requests | 🔜 Add API section |

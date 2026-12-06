@@ -1,22 +1,11 @@
 from ingestion.quality.validators import DuplicateTracker, validate_record
 
 
-def test_valid_telemetry_passes():
-    record = {
-        "timestamp": "2024-06-01T00:00:00Z",
-        "satellite_id": "SAT-001",
-        "sensor_type": "bus_payload",
-        "payload": {"battery_voltage": {"value": 28.0}},
-    }
-    outcome = validate_record(record, schema="satellite_telemetry")
-    assert outcome.valid, outcome.errors
-
-
 def test_missing_required_field_fails():
-    record = {"timestamp": "2024-06-01T00:00:00Z", "sensor_type": "x", "payload": {}}
-    outcome = validate_record(record, schema="satellite_telemetry")
+    record = {"longitude": "55.2", "acq_date": "2026-06-01"}
+    outcome = validate_record(record, schema="firms_fire")
     assert not outcome.valid
-    assert any("satellite_id" in e for e in outcome.errors)
+    assert any("latitude" in e for e in outcome.errors)
 
 
 def test_geospatial_out_of_range_fails():
@@ -27,8 +16,8 @@ def test_geospatial_out_of_range_fails():
 
 
 def test_bad_timestamp_fails():
-    record = {"timestamp": "not-a-date", "satellite_id": "S", "sensor_type": "x", "payload": {}}
-    outcome = validate_record(record, schema="satellite_telemetry")
+    record = {"timestamp": "not-a-date"}
+    outcome = validate_record(record)
     assert not outcome.valid
     assert "timestamp" in outcome.rule_hits
 
@@ -40,3 +29,48 @@ def test_duplicate_detection():
     second = validate_record(rec, checksum="abc", dedup=dedup)
     assert first.valid
     assert not second.valid and "duplicate" in second.rule_hits
+
+
+def test_firms_detection_schema_accepts_csv_numeric_values_and_acquisition_time():
+    record = {
+        "latitude": "25.1",
+        "longitude": "55.2",
+        "acq_date": "2026-06-01",
+        "acq_time": "1042",
+        "confidence": "nominal",
+        "frp": "0.5",
+    }
+
+    outcome = validate_record(record, schema="firms_fire")
+
+    assert outcome.valid, outcome.errors
+
+
+def test_firms_detection_schema_rejects_bad_coordinates_time_and_negative_frp():
+    record = {
+        "latitude": "91",
+        "longitude": "55.2",
+        "acq_date": "2026-06-01",
+        "acq_time": "2460",
+        "confidence": "high",
+        "frp": "-0.1",
+    }
+
+    outcome = validate_record(record, schema="firms_fire")
+
+    assert not outcome.valid
+    assert any("latitude" in error for error in outcome.errors)
+    assert any("acq_time" in error for error in outcome.errors)
+    assert any("frp" in error for error in outcome.errors)
+
+
+def test_firms_detection_schema_rejects_malformed_original_event_timestamp():
+    outcome = validate_record({
+        "latitude": 25.1,
+        "longitude": 55.2,
+        "acq_date": "2026-06-01",
+        "_event_ts": "not-an-event-time",
+    }, schema="firms_fire")
+
+    assert not outcome.valid
+    assert any("_event_ts" in error for error in outcome.errors)

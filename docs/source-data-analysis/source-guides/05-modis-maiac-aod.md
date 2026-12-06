@@ -10,7 +10,7 @@
 | Satellites / instrument | **Terra** (≈10:30 local) and **Aqua** (≈13:30 local) · **MODIS** (Moderate Resolution Imaging Spectroradiometer) |
 | Algorithm | **MAIAC** (Multi-Angle Implementation of Atmospheric Correction), Collection 6.1, 1 km |
 | Connector | [`GeeAodConnector`](../../../ingestion/api/gee_aod.py) |
-| Schedule | `@daily`, 7-day window ([`modis_aod_ingest_dag.py`](../../../ingestion/batch/dags/modis_aod_ingest_dag.py)); full run 14 days |
+| Schedule | Manual-only; successful date window with a 7-day overlap ([`modis_aod_ingest_dag.py`](../../../ingestion/batch/dags/modis_aod_ingest_dag.py)) |
 | AOIs | UAE + dust corridors: `AOI-DXB`, `AOI-DESERT`, `AOI-ARABIA`, `AOI-ARABIA-E`, `AOI-IRAQ`, `AOI-IRAN` (redrawn partition, ADR-12) · INDIA: `IN-THAR`, `IN-GUJ-COAST`, `IN-DEL-NCR`, `IN-PB-HR` |
 | Auth / licence | GEE service account · NASA open data |
 | Use cases | UC-C2 dust-storm monitoring · UC-C3 PM estimation (AOD→PM regression, Phase 14b) |

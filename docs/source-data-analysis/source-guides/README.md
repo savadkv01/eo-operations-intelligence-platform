@@ -42,23 +42,23 @@
 
 | # | Guide | Bronze `_source` | Real provider / access backend | Data type | Cadence | Track |
 | --- | --- | --- | --- | --- | --- | --- |
-| 01 | [NASA FIRMS — Active Fire](./01-nasa-firms-active-fire.md) | `FIRMS` | NASA LANCE / FIRMS area API | Point events (CSV) | `@hourly` | ⭐ MVP |
-| 02 | [Sentinel-2 — Scene Catalog](./02-sentinel-2-scene-catalog.md) | `SENTINELHUB` | ESA Copernicus via **Google Earth Engine** | Scene metadata (STAC-like JSON) | `@daily` | ⭐ MVP |
-| 03 | [Sentinel-2 — Spectral Indices](./03-sentinel-2-spectral-indices.md) | `SENTINELHUB_STATS` | ESA Copernicus via **Google Earth Engine** | AOI raster statistics | `@daily` | ⭐ MVP |
-| 04 | [Sentinel-5P TROPOMI — Trace Gases](./04-sentinel-5p-tropomi.md) | `TROPOMI` | ESA Copernicus via **Google Earth Engine** | AOI raster statistics | `@daily` | 🌍 Climate |
-| 05 | [MODIS MAIAC — Aerosol Optical Depth](./05-modis-maiac-aod.md) | `MODIS_AOD` | NASA via **Google Earth Engine** | AOI raster statistics | `@daily` | 🌍 Climate |
-| 06 | [OpenAQ — Ground Air Quality](./06-openaq-ground-stations.md) | `OPENAQ` | OpenAQ v3 REST API | Station time series | `@daily` | 🌍 Climate |
-| 07 | [NASA POWER — Daily Weather](./07-nasa-power-weather.md) | `POWER` | NASA LaRC POWER API | Gridded reanalysis at a point | `@daily` | ⭐ MVP / 🌍 |
-| 08 | [NOAA SWPC — Planetary Kp](./08-noaa-swpc-kp-index.md) | `SWPC` | NOAA Space Weather Prediction Center | Index time series | every 15 min | 🔄 Sim track (real data) |
-| 09 | [CelesTrak — Orbital Elements](./09-celestrak-orbital-elements.md) | `CELESTRAK` | CelesTrak (US Space Force catalogue) | Orbit element sets (OMM JSON) | every 6 h | 🔄 Sim track (real data) |
+| 01 | [NASA FIRMS — Active Fire](./01-nasa-firms-active-fire.md) | `FIRMS` | NASA LANCE / FIRMS area API | Point events (CSV) | Manual; 2-day overlap | ⭐ MVP |
+| 02 | [Sentinel-2 — Scene Catalog](./02-sentinel-2-scene-catalog.md) | `SENTINELHUB` | ESA Copernicus via **Google Earth Engine** | Scene metadata (STAC-like JSON) | Manual; 14-day overlap | ⭐ MVP |
+| 03 | [Sentinel-2 — Spectral Indices](./03-sentinel-2-spectral-indices.md) | `SENTINELHUB_STATS` | ESA Copernicus via **Google Earth Engine** | AOI raster statistics | Manual; 14-day overlap | ⭐ MVP |
+| 04 | [Sentinel-5P TROPOMI — Trace Gases](./04-sentinel-5p-tropomi.md) | `TROPOMI` | ESA Copernicus via **Google Earth Engine** | AOI raster statistics | Manual; 7-day overlap | 🌍 Climate |
+| 05 | [MODIS MAIAC — Aerosol Optical Depth](./05-modis-maiac-aod.md) | `MODIS_AOD` | NASA via **Google Earth Engine** | AOI raster statistics | Manual; 7-day overlap | 🌍 Climate |
+| 06 | [OpenAQ — Ground Air Quality](./06-openaq-ground-stations.md) | `OPENAQ` | OpenAQ v3 REST API | Station time series | Manual; 3-day overlap | 🌍 Climate |
+| 07 | [NASA POWER — Daily Weather](./07-nasa-power-weather.md) | `POWER` | NASA LaRC POWER API | Gridded reanalysis at a point | Manual; 7-day overlap | ⭐ MVP / 🌍 |
+| 08 | NOAA SWPC — Planetary Kp | `SWPC` | NOAA Space Weather Prediction Center | Index time series | every 15 min | Transferred to SSA project |
+| 09 | CelesTrak — Orbital Elements | `CELESTRAK` | CelesTrak (US Space Force catalogue) | Orbit element sets (OMM JSON) | every 6 h | Transferred to SSA project |
 | 10 | [Global Fishing Watch — Vessel Identity](./10-global-fishing-watch-vessels.md) | `GFW` | Global Fishing Watch API v3 | Registry records (nested JSON) | manual / full run | ⭐ MVP |
 | 11 | [Copernicus EMS & AOI Reference Footprints](./11-copernicus-ems-footprints.md) | `EMS` | Copernicus Emergency Management Service (format) · repo seed `aoi_reference.geojson` (actual Gold input) | Polygons (GeoJSON) | seed file / manual upload | ⭐ MVP |
 | 12 | [Standby Imagery Connectors](./12-standby-imagery-connectors.md) | `LANDSAT`, `EARTHDATA`, (direct) `SENTINELHUB*` | USGS STAC, NASA CMR, Sentinel Hub | Scene metadata / stats | not scheduled | Implemented, inactive |
-| 13 | [Simulation Sources](./13-simulation-sources.md) | `TELEMETRY`, `ORBIT`, `SPACE_WEATHER` | Synthetic generators (this repo) | Event streams | on demand / Kafka | 🔄 Sim |
+| 13 | Simulation Sources | `TELEMETRY`, `ORBIT`, `SPACE_WEATHER` | Synthetic generators | Event streams | on demand / Kafka | Transferred to SSA project |
 
 > **Status legend:** ⭐ MVP = core real-data product; 🌍 Climate = Phase 5b–16b climate track;
-> 🔄 Sim = simulation-track demonstrator (ADR-09). "Implemented, inactive" = connector and tests
-> exist but no scheduled DAG calls it.
+> "Implemented, inactive" = connector and tests exist but no scheduled DAG calls it.
+> SSA source guides 08, 09, and 13 were transferred to the separate SSA project.
 
 ---
 
@@ -201,8 +201,8 @@ correctly; remediation belongs to the owning phase.
 | SG-03 | `MODIS_AOD` | No per-pixel QA mask (`AOD_QA`) is applied before averaging; `sensor="VIIRS"` would still query the MODIS collection | [`gee_aod.py`](../../../ingestion/api/gee_aod.py) | Cloud-edge or bright-desert retrievals can bias daily means; Silver flags only low valid fraction. **Resolved 2026-11-15:** MAIAC `AOD_QA` mask (cloud mask = clear, AOD QA = best); records stamped `qa_mask = maiac_clear_bestqa_v1`; Silver prefers masked records and flags legacy unmasked MAIAC rows `suspect`; Oct 15 → Nov 14 re-ingested. Live impact in dry November: 2–11 % of pixels removed, AOI means shift ≤ ~0.03, so high Punjab/Delhi AOD is real (smoke) aerosol. `sensor="VIIRS"` caveat remains | Medium → Resolved |
 | SG-04 | `POWER` | Daily values use POWER's default **Local Solar Time (LST)** day, but `_event_ts` is stamped `T00:00:00Z` | Connector omits `time-standard`; [POWER docs](https://power.larc.nasa.gov/docs/services/api/temporal/daily/) state that the daily API defaults to LST | Day boundary is offset by about lon/15 hours (≈ +3.7 h over the UAE); same-day joins with UTC sources are slightly misaligned. **Resolved 2026-11-15:** requests `time-standard=UTC`; `silver_wind.time_standard` (`UTC` / legacy `LST`), UTC preferred on key collision; Oct 15 → Nov 14 re-ingested for all AOIs | Low → Resolved |
 | SG-05 | `GFW` | Ingestion is a **name search** (default `query="Maria"`), not an AOI or AIS-track pull; records are vessel **identities**, not positions | [`gfw.py`](../../../ingestion/api/gfw.py); Bronze sample is a Canadian passenger vessel "MARIA" | `DATA-INVENTORY.md` describes GFW as "position, speed"; vessel KPIs reflect a sample, not regional traffic. **Resolved 2026-11-15:** new area-based `GFW_4WINGS` source ([`gfw_4wings.py`](../../../ingestion/api/gfw_4wings.py)): spatially aggregated daily fishing effort, AIS presence and SAR detections per maritime AOI → `silver_maritime_activity` → `fact_maritime_activity_daily` → `serving_maritime_activity_daily`. The identity-search product stays as a labelled demonstrator | Medium → Resolved |
-| SG-06 | `SWPC`, `CELESTRAK`, `FIRMS` | Rolling-window products are re-pulled on every run (SWPC returns ~7 days every 15 min) | Bronze contains heavy duplication by design | Raw Bronze row counts overstate observations; always dedupe (Silver does) | Info |
-| SG-07 | `CELESTRAK` | Landed (~13.7 MB per run, groups `stations`, `active`, `weather`) but **not consumed** by any Silver entity; the orbit simulator propagates hard-coded `SEED_TLES` with a **2024 epoch** | [`readiness.py`](../../../transformation/readiness.py) maps `CELESTRAK` to no Silver outputs; [`orbit_simulator.py`](../../../ingestion/simulation/orbit_simulator.py) `SEED_TLES` | SGP4 accuracy degrades by km per day after epoch, so simulated positions ~2 years from epoch are only illustrative. **Planned:** Phase 26 ([prompt](../../../.github/prompts/26-space-galactic-3d-analytics.prompt.md)) consumes this Bronze GP feed via SGP4 into a new `orbit_object` Silver entity; no change to the sim track | Medium → Planned (Phase 26) |
+| SG-06 | `FIRMS` | Rolling-window products are re-pulled on every run | Bronze may contain duplicate observations; Silver deduplicates | Raw Bronze row counts can overstate observations; use Silver for analysis | Info |
+| SG-07 | `CELESTRAK` | Landed but was not consumed by an EO Silver entity; the orbit simulator used built-in TLE seeds | Historical Phase 5 evidence; detailed guide transferred to the SSA project | No remaining action in the EO workspace | Transferred |
 | SG-08 | `EMS` | (a) Gold `ref_aoi`/`dim_aoi` is built from the **repo seed** [`aoi_reference.geojson`](../../../transformation/seeds/aoi_reference.geojson) (18 features since 2026-11-15: 2 EMS-style event footprints + 16 platform AOIs; ADR-12 retired `AOI-UAE-NAT` and added `AOI-NEM` and `AOI-ARABIA-E`), not from Bronze. (b) A raw GeoJSON landed by `file_loader` has **no envelope**, so the Spark Silver path (`unwrap_bronze` → `silver_ems_aoi`) quarantines it | Local test 2026-11-14: seed via `unwrap_bronze` → 0 rows, 1 quarantined (`null:aoi_id`, `null:geometry`); seed passed directly → 17 rows | Uploading real EMS activations via the documented CLI does not reach Silver; EMS-style seed ids (`EMSR-AE-FLOOD-2024`) are curated placeholders, not official activation codes. Also confirmed 2026-11-15: Spark `read.json` cannot infer a schema from a multi-line GeoJSON (`UNABLE_TO_INFER_SCHEMA`), and `ems_aoi` is not in the batch DAG's Silver entities. **Decision: deferred** until real activations are to be loaded; the AOI seed remains the reference | Medium → Deferred |
 | SG-09 | `FIRMS` | VIIRS NRT has no `type` field, so persistent industrial heat sources (gas flares, refineries, offshore platforms) arrive as ordinary detections. In UAE-GULF 72.7 % of detections were at night and 70.8 % fell in 0.01° cells active on ≥ 5 days | [Domain analysis D-03](../../validation/2026-11-15-full-e2e-domain-analysis.md) | UAE-GULF wildfire counts and severity described flaring, not vegetation fires. **Resolved 2026-11-15:** Gold `heat_source_class` (persistent = same 0.01° cell on ≥ 5 days within ±15 days); wildfire KPIs exclude persistent sources and report them as `persistent_detections` | High → Resolved |
 | SG-10 | `OPENAQ` | Per-sensor pages arrive oldest-first, so a page cap dropped the **newest** days (Delhi PM2.5 ended Nov 9 in a Nov 1–14 request). Stuck sensors (593 µg/m³ × 29 consecutive readings) and 982–992 µg/m³ spikes passed as `valid` | [Domain analysis D-02, D-09](../../validation/2026-11-15-full-e2e-domain-analysis.md) | AQ KPIs biased to older days and inflated peaks. **Resolved 2026-11-15:** newest-first 3-day windows with a per-sensor request budget (coverage note records the oldest complete day); Silver flat-line / spike / out-of-range rules mark readings `suspect` with `qa_reason` | High → Resolved |
@@ -219,8 +219,6 @@ flowchart LR
         GEE[Google Earth Engine<br/>S2 · S5P · MODIS]
         OAQ[OpenAQ v3]
         PWR[NASA POWER]
-        SWPC[NOAA SWPC]
-        CT[CelesTrak]
         GFW[Global Fishing Watch]
         EMS[Copernicus EMS-style<br/>AOI seed GeoJSON]
     end
@@ -232,8 +230,6 @@ flowchart LR
         bA[MODIS_AOD]
         bO[OPENAQ]
         bP[POWER]
-        bW[SWPC]
-        bC[CELESTRAK]
         bG[GFW]
         bE[EMS raw GeoJSON<br/>not used today]
     end
@@ -245,7 +241,6 @@ flowchart LR
         sA[silver_aerosol]
         sO[silver_air_quality]
         sP[silver_wind]
-        sW[silver_space_weather]
         sG[silver_vessel]
         sE[silver_ems_aoi]
     end
@@ -256,8 +251,6 @@ flowchart LR
     GEE --> bA --> sA
     OAQ --> bO --> sO
     PWR --> bP --> sP
-    SWPC --> bW --> sW
-    CT --> bC -.->|no consumer yet| SIM[orbit simulator<br/>uses built-in 2024 TLE seeds]
     GFW --> bG --> sG
     EMS -.->|manual CLI| bE
     EMS -->|seed loaded directly by Gold| sE

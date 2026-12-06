@@ -32,12 +32,8 @@ CATALOG_PATHS = {
     11: ("ingestion/api/nasa_firms.py", ["FIRMS"], ["silver_fire"]),
     12: ("ingestion/file/file_loader.py", ["EMS"], ["silver_ems_aoi"]),
     13: ("ingestion/api/gee_sentinel2.py", ["SENTINELHUB_STATS"], ["silver_index"]),
-    14: ("ingestion/api/noaa_swpc.py", ["SWPC"], ["silver_space_weather"]),
-    20: ("ingestion/api/celestrak.py", ["CELESTRAK"], []),
     35: ("ingestion/api/nasa_power.py", ["POWER"], ["silver_wind"]),
     40: ("ingestion/api/openaq.py", ["OPENAQ"], ["silver_air_quality"]),
-    44: ("ingestion/simulation/telemetry_generator.py", ["satellite_telemetry"],
-         ["silver_telemetry"]),
 }
 GOLD_PATHS = {
     "silver_fire": ["fire_aoi_attribution", "kpi_wildfire_aoi_daily", "kpi_eo_daily"],
@@ -47,8 +43,6 @@ GOLD_PATHS = {
     "silver_air_quality": ["fact_air_quality_daily"],
     "silver_aerosol": ["fact_dust_event_daily"],
     "silver_wind": ["fact_dust_event_daily"],
-    "silver_space_weather": ["fact_weather_impact"],
-    "silver_telemetry": ["fact_sat_health"],
 }
 
 

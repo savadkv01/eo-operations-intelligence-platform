@@ -17,9 +17,8 @@ budget). Design contracts: [docs/data-modeling/climate/](../data-modeling/climat
 
 OpenAQ subclasses the Phase 8 base classes and reuses the resilient
 [`HttpClient`](../../ingestion/common/http.py) (retry/backoff + `RateLimiter`).
-The full-run request includes the current UTC date and permits up to five
-measurement pages per sensor; live inspection showed page 2 can contain newer
-observations than page 1.
+On-demand runs use the source's last successful date window with a three-day
+overlap; the request-page budget scales with the range and reports any cap.
 
 ### Sentinel-2 scenes and indices
 
@@ -71,10 +70,10 @@ AOIs, pollutant lists, and product lists are centralized in
 - NASA POWER tasks request daily `WS2M` and `WD2M` at each configured AOI
   bounding-box centroid. These are representative point observations, not AOI
   spatial averages.
-- The daily POWER DAG defaults to the trailing seven days. For a historical
-  backfill, trigger it with `dag_run.conf` containing ISO or compact dates, for
-  example `{"start":"2024-06-01","end":"2024-06-30"}`; Silver deduplication
-  retains one row per AOI, parameter, and date.
+- The manual POWER DAG uses a per-AOI successful watermark with a seven-day
+  overlap. For a historical backfill, trigger it with `dag_run.conf` containing
+  ISO dates, for example `{"start":"2024-06-01","end":"2024-06-30"}`; Silver
+  deduplication retains one row per AOI, parameter, and date.
 
 Credentials (no secrets in code — set in `.env` / `infrastructure/env/.env`):
 
@@ -104,11 +103,12 @@ SENTINELHUB_CLIENT_SECRET=
 > **Freshness and late arrivals.** NO₂ uses the faster
 > `COPERNICUS/S5P/NRTI/L3_NO2` collection and falls back to the OFFL collection
 > for days without NRTI imagery. Other configured Sentinel-5P products use
-> OFFL; CH₄ is OFFL-only. The MODIS AOD DAG re-queries the preceding seven days
-> to capture late-published granules; downstream Silver deduplicates by its
-> natural key. OpenAQ sensor queries use the v3 `datetime_from` /
-> `datetime_to` filters. These policies improve ingestion coverage but do not
-> waive the source freshness SLAs in
+> OFFL; CH₄ is OFFL-only. Manual ingestion windows overlap the last successful
+> range (seven days for TROPOMI/MODIS AOD) to capture late-published data;
+> downstream Silver deduplicates by its natural key. OpenAQ sensor queries use
+> the v3 `datetime_from` / `datetime_to` filters. Failed or capped requests do
+> not advance the per-source watermark. These policies improve ingestion
+> coverage but do not waive the source freshness SLAs in
 > [quality-kpis.md](../../quality/monitoring/quality-kpis.md).
 
 ## Pre-flight verification
@@ -153,9 +153,12 @@ run_connector_to_bronze(GeeAodConnector(), aoi_id="AOI-DESERT", sensor="MODIS",
 
 Objects land under `s3://bronze/<SOURCE>/ingest_date=YYYY-MM-DD/<batch_id>/part-*.jsonl`.
 
-## Orchestration (Airflow, daily)
+## Orchestration (Airflow, manual)
 
-Daily DAGs (retry + exponential backoff via `_defaults.DEFAULT_ARGS`):
+All listed DAGs have `schedule=None` and use retry + exponential backoff via
+`_defaults.DEFAULT_ARGS`. Successful date windows are persisted per AOI/product
+in `metadata.pipeline_watermark`; the first trigger keeps each DAG's existing
+bounded lookback.
 
 | DAG id | Connector | Tasks |
 | --- | --- | --- |

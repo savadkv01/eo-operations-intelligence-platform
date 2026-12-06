@@ -42,8 +42,7 @@ flowchart LR
 - **Point-in-time correctness**: offline datasets are snapshotted with `date_key`
   so training never leaks future information (no label leakage).
 - **Corroboration as labels**: `kpi_aoi_validation.corroborated` provides
-  cross-source ground truth for supervised EO models — a key MVP advantage over
-  the synthetic Simulation-Track labels.
+  cross-source ground truth for supervised EO models.
 - **Promotion**: only features that pass drift/quality checks are promoted from
   offline to online serving.
 
@@ -51,5 +50,3 @@ flowchart LR
 
 - The serving layer publishes datasets; **training and inference pipelines live in
   the AI/ML subsystem** (separate lifecycle, MLflow registry).
-- Simulation-Track features (telemetry anomaly) are served for the anomaly-ML
-  demonstrator only and are labelled `sim`.

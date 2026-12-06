@@ -145,44 +145,6 @@ def test_flood_flag_is_tri_state():
                       "C": (None, "not_evaluated")}
 
 
-# --- Simulation-Track products --------------------------------------------- #
-
-def test_satellite_health_status_bands_and_track():
-    rows = sm.serve_satellite_health([
-        {"sat_key": "SAT-1", "date_key": "d", "health_score": 0.9},
-        {"sat_key": "SAT-2", "date_key": "d", "health_score": 0.6},
-        {"sat_key": "SAT-3", "date_key": "d", "health_score": 0.2},
-    ])
-    status = {r["sat_key"]: (r["status"], r["track"]) for r in rows}
-    assert status["SAT-1"] == ("nominal", "sim")
-    assert status["SAT-2"] == ("degraded", "sim")
-    assert status["SAT-3"] == ("critical", "sim")
-
-
-def test_launch_monthly_passthrough_marks_sim():
-    rows = sm.serve_launch_monthly([
-        {"provider_key": "P", "month_key": "2026-06", "launches": 4,
-         "successes": 3, "success_rate": 0.75}])
-    assert rows[0]["track"] == "sim"
-    assert rows[0]["success_rate"] == 0.75
-
-
-def test_empty_launch_mart_is_unavailable_not_zero_launches():
-    assert sm.launch_monthly_availability([])["data_availability"] == "unavailable"
-    assert sm.launch_monthly_availability(
-        [{"provider_key": "P", "month_key": "2026-06", "launches": 0}]
-    )["data_availability"] == "available"
-
-
-def test_weather_impact_storm_day_flag():
-    rows = sm.serve_weather_impact([
-        {"date_key": "d1", "max_kp_index": 6, "anomaly_rate": 0.3},
-        {"date_key": "d2", "max_kp_index": 3, "anomaly_rate": 0.1},
-    ])
-    flags = {r["date_key"]: r["storm_day"] for r in rows}
-    assert flags == {"d1": True, "d2": False}
-
-
 def test_output_is_deterministically_sorted():
     vessels = [
         {"vessel_key": "V2", "date_key": "d"},

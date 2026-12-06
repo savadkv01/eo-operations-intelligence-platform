@@ -10,10 +10,8 @@ Define ingestion latency targets and the trade-offs between latency, cost, and c
 
 | Path | Target | Driver |
 | --- | --- | --- |
-| Streaming telemetry | **< 5 s** producer → Bronze | operational alerting |
-| Space weather events | < 1 min | near-real-time feed |
-| Orbit updates | minutes | TLE cadence |
-| Batch API (FIRMS/SWPC) | 15 min – 1 h | source NRT cadence |
+| FIRMS event processing | Event-driven producer/consumer path | Demonstration latency; source publication may lag by hours |
+| Batch API (FIRMS) | Source-dependent | FIRMS NRT publication cadence |
 | Batch weather (POWER) | daily | daily product |
 
 ## How Targets Are Met
@@ -30,7 +28,7 @@ Define ingestion latency targets and the trade-offs between latency, cost, and c
 | more CPU/network | cheaper, simpler |
 | better for alerts | fine for archives |
 
-On a 16 GB laptop we keep telemetry hot (small batches) but let imagery/weather run as larger, cheaper batch pulls.
+On a 16 GB laptop, FIRMS events use bounded Kafka messages while imagery and environmental sources use larger, cheaper batch pulls.
 
 ## Cross References
 

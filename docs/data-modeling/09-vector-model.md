@@ -4,14 +4,13 @@
 
 ## Scope
 
-Vector store (Qdrant-style) for mission knowledge base and telemetry semantics.
+Vector store (Qdrant-style) for curated EO and environmental event context.
 
 ## Embedding Types
 
 | Type | Source | Use |
 | --- | --- | --- |
-| Document | mission docs, ADRs, reports | knowledge RAG |
-| Telemetry | anomaly summaries | semantic search |
+| Document | EO data guides, ADRs, reports | knowledge RAG |
 | Geo-event | fire/flood event cards | situational Q&A |
 
 ## Document Structure
@@ -20,7 +19,7 @@ Vector store (Qdrant-style) for mission knowledge base and telemetry semantics.
 | --- | --- |
 | `chunk_id` | unique chunk |
 | `embedding` | float vector |
-| `source_ref` | mission/sat/AOI key |
+| `source_ref` | source or AOI key |
 | `text` | chunk content |
 | `metadata` | date, domain, classification |
 
@@ -32,7 +31,7 @@ flowchart LR
     Q["Query"] --> Emb2["Embed"] --> VDB --> LLM["LLM answer"]
 ```
 
-Metadata filters tie vectors back to `sat_key`/`geo_key` for grounded, traceable answers.
+Mission and telemetry semantics are outside this repository's scope. Metadata filters tie vectors back to source and AOI identifiers for grounded, traceable answers.
 
 ## Cross References
 

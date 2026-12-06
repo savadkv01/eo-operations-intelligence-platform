@@ -75,6 +75,7 @@ class OpenAqConnector(ApiConnector):
                   location_page_size: int = 100,
                   window_days: int = 3,
                   resolution: str = "measurements",
+                  monitors_only: bool = False,
                   **_: Any) -> tuple[list[dict[str, Any]], str]:
         """Fetch AOI measurements, newest first.
 
@@ -112,15 +113,18 @@ class OpenAqConnector(ApiConnector):
         records: list[dict[str, Any]] = []
         page_size = min(max_locations, location_page_size)
         station_count = 0
-        page = 1
+        location_page = 1
         while station_count < max_locations:
+            location_params = {
+                "bbox": ",".join(str(c) for c in aoi),
+                "limit": page_size,
+                "page": location_page,
+            }
+            if monitors_only:
+                location_params["monitor"] = True
             locations = self.http.get_json(
                 self.LOCATIONS_URL,
-                params={
-                    "bbox": ",".join(str(c) for c in aoi),
-                    "limit": page_size,
-                    "page": page,
-                },
+                params=location_params,
                 headers=headers,
             )
             stations = locations.get("results", []) if isinstance(locations, dict) else []
@@ -155,6 +159,8 @@ class OpenAqConnector(ApiConnector):
                         enriched["locationId"] = _station.get("id")
                         enriched["sensorsId"] = _sensor_id
                         enriched["station_name"] = _station.get("name")
+                        enriched["is_monitor"] = _station.get("isMonitor")
+                        enriched["provider"] = _station.get("provider")
                         # Stamp request context so the Silver cleaner can key/tag by AOI.
                         enriched["aoi_id"] = aoi_id
                         enriched["bbox"] = aoi
@@ -167,7 +173,7 @@ class OpenAqConnector(ApiConnector):
                     win_end = last_day
                     while win_end >= first_day and not capped:
                         win_start = max(first_day, win_end - timedelta(days=window_days - 1))
-                        page = 1
+                        measurement_page = 1
                         while True:
                             if requests >= max_pages:
                                 capped = True
@@ -177,7 +183,7 @@ class OpenAqConnector(ApiConnector):
                                 params={
                                     "datetime_from": f"{win_start.isoformat()}T00:00:00Z",
                                     "datetime_to": f"{win_end.isoformat()}T23:59:59Z",
-                                    "limit": limit, "page": page},
+                                    "limit": limit, "page": measurement_page},
                                 headers=headers,
                             )
                             requests += 1
@@ -187,7 +193,7 @@ class OpenAqConnector(ApiConnector):
                                     _keep(result)
                             if len(results) < limit:
                                 break
-                            page += 1
+                            measurement_page += 1
                         if not capped:
                             oldest_complete = win_start
                         win_end = win_start - timedelta(days=1)
@@ -211,7 +217,7 @@ class OpenAqConnector(ApiConnector):
                 self.coverage_notes.append(
                     f"OpenAQ {aoi_id}: stations capped at max_locations={max_locations}")
                 break
-            page += 1
+            location_page += 1
         return records, "json"
 
     def _event_ts(self, record: dict[str, Any]) -> str | None:

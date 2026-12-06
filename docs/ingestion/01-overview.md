@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Define how data physically enters the Space Mission Data & AI Platform: the end-to-end ingestion lifecycle, the split between streaming and batch, and the role of Kafka, Airflow, external APIs, and MinIO. This is an **implementation** phase — the design here is realised by the code under [`ingestion/`](../../ingestion/).
+Define how data physically enters the Earth Observation Operations Intelligence platform: the end-to-end ingestion lifecycle, the split between FIRMS event processing and batch, and the role of Kafka, Airflow, external APIs, and MinIO. This is an **implementation** phase — the design here is realised by the code under [`ingestion/`](../../ingestion/).
 
 ## Scope
 
@@ -13,22 +13,20 @@ Define how data physically enters the Space Mission Data & AI Platform: the end-
 | Streaming ingestion (Kafka) | Silver/Gold transformations (Phase 9+) |
 | Batch ingestion (Airflow) | Feature engineering / ML training |
 | API + file ingestion | BI dashboards |
-| Synthetic telemetry/orbit/weather generation | Serving APIs |
+| FIRMS live and deterministic Bronze replay | Serving APIs |
 | Landing zone (Bronze) + ingestion-time validation | Catalog/governance tooling |
 
 ## End-to-End Ingestion Lifecycle
 
 ```mermaid
 flowchart LR
-    subgraph External["External / Simulated Sources"]
-        API["NASA / NOAA / CelesTrak APIs"]
+    subgraph External["External Sources"]
+        API["FIRMS, EO, maritime, weather APIs"]
         FILES["CSV / JSON / Parquet files"]
-        SIM["Synthetic generators"]
     end
 
     subgraph Stream["Streaming Path"]
-        SIM --> P1["Telemetry producer"] --> K["Kafka topics"]
-        API --> P2["API->Kafka bridge"] --> K
+        API --> P2["FIRMS API bridge / replay"] --> K["Kafka topics"]
         K --> RC["Raw consumer"]
         K --> VC["Validation consumer"]
     end
@@ -50,9 +48,9 @@ flowchart LR
 
 | Dimension | Streaming (Kafka) | Batch (Airflow) |
 | --- | --- | --- |
-| Sources | telemetry, space weather, orbit updates | imagery metadata, fire/weather archives, TLE catalog |
-| Latency target | < 5 s (telemetry) | minutes → daily |
-| Trigger | event arrival | schedule / sensor |
+| Sources | FIRMS detections (live or replayed) | EO imagery, maritime activity, weather, environmental data |
+| Latency target | Event-driven demonstration; FIRMS publication may lag by hours | Minutes to daily, subject to source cadence |
+| Trigger | manual replay trigger; Kafka consumers remain event-driven | manual Airflow trigger with successful source watermarks |
 | Volume per event | small messages | larger pulls |
 | Code | `ingestion/streaming/` | `ingestion/batch/` |
 
@@ -66,7 +64,6 @@ Both paths converge on the **same Bronze layer**, preserving a single source of 
 | Bronze envelope | [ingestion/common/envelope.py](../../ingestion/common/envelope.py) |
 | Kafka IO | [ingestion/common/kafka_io.py](../../ingestion/common/kafka_io.py) |
 | MinIO landing | [ingestion/common/minio_io.py](../../ingestion/common/minio_io.py) |
-| Simulation | [ingestion/simulation/](../../ingestion/simulation/) |
 | API connectors | [ingestion/api/](../../ingestion/api/) |
 | Streaming | [ingestion/streaming/](../../ingestion/streaming/) |
 | Batch DAGs | [ingestion/batch/dags/](../../ingestion/batch/dags/) |

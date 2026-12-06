@@ -1,76 +1,109 @@
-# 02 - Streaming Ingestion Design (Kafka)
+# 02 — Streaming Ingestion Design (FIRMS)
 
-> **Phase 8 - Data Ingestion** · Document 02 of 17
+> **Phase 8 — Data Ingestion** · Document 02 of 17
 
-## Purpose
+## Purpose and operating limitation
 
-Design the Kafka streaming ingestion layer: topics, partitioning, message structure, producers, consumers, and offset management. Implemented in [`ingestion/streaming/`](../../ingestion/streaming/) and [`ingestion/common/kafka_io.py`](../../ingestion/common/kafka_io.py).
+The streaming demonstration uses NASA FIRMS active-fire detections, not
+simulated satellite telemetry. FIRMS near-real-time availability is delayed by
+hours and observations arrive in satellite-pass bursts. The path demonstrates
+Kafka ingestion, schema validation/DLQ, deterministic Bronze replay, and
+event-time processing; it is not a sub-minute fire-alert service.
 
-## 1. Topic Strategy
+Implementation: [`ingestion/streaming/`](../../ingestion/streaming/),
+[`ingestion/common/kafka_io.py`](../../ingestion/common/kafka_io.py), and the
+existing [`FirmsConnector`](../../ingestion/api/nasa_firms.py). The connector
+and batch ingestion remain unchanged.
+
+## 1. Topic strategy
 
 | Topic | Purpose | Partitions | Producer | Consumer |
-| --- | --- | --- | --- | --- |
-| `telemetry.satellite.raw` | raw synthetic/API telemetry | 3 | telemetry producer | raw + validation consumers |
-| `telemetry.satellite.cleaned` | validated telemetry | 3 | validation consumer | downstream (Phase 9) |
-| `telemetry.satellite.dlq` | rejected records | 1 | validation consumer | manual replay |
-| `space.weather.events` | Kp / flare events | 1 | API bridge / sim | alerting |
-| `launch.events` | launch schedule events | 1 | API bridge | context enrichment |
-| `orbit.position.stream` | orbit positions / GP sets | 3 | bridge / orbit sim | revisit planning |
+| --- | --- | ---: | --- | --- |
+| `eo.fire.detections.raw` | Unvalidated FIRMS detections | 3 | live bridge or Bronze replay | Bronze writer; validator |
+| `eo.fire.detections.cleaned` | Schema-valid detections | 3 | validation consumer | Spark Structured Streaming |
+| `eo.fire.detections.dlq` | Rejected records and reasons | 1 | validation consumer | operator review/replay |
 
-Topic names are centralised in [settings.py](../../ingestion/config/settings.py) (`KafkaSettings`).
+Topic definitions are centralized in
+[`ingestion/config/settings.py`](../../ingestion/config/settings.py). The
+existing Kafka topic-admin and Kafka/MinIO/logging helpers remain generic.
 
-## 2. Partition Strategy
+## 2. Producer and replay contract
 
-```mermaid
-flowchart LR
-    K["key = satellite_id"] --> H["hash(key) % partitions"]
-    H --> P0["partition 0"]
-    H --> P1["partition 1"]
-    H --> P2["partition 2"]
+Live mode pulls the existing FIRMS connector over a configured bounding area
+and publishes records to the raw topic. Replay mode reads recent
+`bronze/FIRMS/ingest_date=YYYY-MM-DD/` NDJSON objects, orders records by
+original event timestamp and stable object/line tie-breakers, and republishes
+the source payload. It preserves envelope `_event_ts`; if absent, acquisition
+date/time supplies the same event-time field. Replay does not substitute the
+current time.
+
+```powershell
+python -m ingestion.streaming.producers.api_bridge_producer --source firms --mode live
+python -m ingestion.streaming.producers.api_bridge_producer --source firms --mode replay --replay-days 2
 ```
 
-- **Satellite-based:** message key = `satellite_id` → all telemetry for a satellite lands on one partition, preserving per-satellite ordering.
-- **Time-based:** Bronze objects are partitioned by `ingest_date` downstream (storage), not at the topic level, to avoid hot partitions.
-- DLQ is single-partition (low volume, ordering aids triage).
+The live bridge uses a two-day FIRMS query by default, bounded by the existing
+connector's configured record cap. Replay's selection is deterministic for
+the same Bronze objects, ingest-date range, and run date.
 
-## 3. Message Structure (conceptual)
+## 3. Message and validation contract
+
+Raw topic messages contain source FIRMS fields such as:
 
 ```json
 {
-  "timestamp": "2026-06-30T00:00:01Z",
-  "satellite_id": "SAT-001",
-  "sensor_type": "bus_payload",
-  "payload": { "battery_voltage": {"value": 28.0, "unit": "V", "status": "NOMINAL"} },
-  "metadata": { "generator": "synthetic", "schema_version": 1, "health": "NOMINAL" }
+  "_event_ts": "2026-06-01T10:42:00Z",
+  "latitude": "25.1",
+  "longitude": "55.2",
+  "acq_date": "2026-06-01",
+  "acq_time": "1042",
+  "confidence": "nominal",
+  "frp": "12.5",
+  "instrument": "VIIRS"
 }
 ```
 
-Bronze write wraps this in the standard envelope (`_ingest_id`, `_source`, `_checksum`, …) — see [08-schema-strategy.md](08-schema-strategy.md).
+The in-code `firms_fire` schema accepts FIRMS CSV numeric strings as well as
+numeric values, checks latitude/longitude ranges, acquisition date/time,
+confidence representation, and rejects negative FRP. Confidence and FRP may
+be absent, matching the batch `clean_fire` behavior. Validation routes good
+records unchanged to `cleaned`; invalid records carry the original record and
+reasons on the DLQ. The raw writer stores an envelope in Bronze with
+`_source=FIRMS` and the original `_event_ts`.
 
-## 4. Producer Design
+## 4. Delivery and failure handling
 
-| Producer | Source → Topic | Notes |
-| --- | --- | --- |
-| `telemetry_producer` | synthetic generator → `telemetry.satellite.raw` | key=satellite_id; rate-controlled |
-| `api_bridge_producer` | SWPC/CelesTrak → events/orbit | turns pull APIs into streams |
+- Kafka auto-commit is disabled. The raw writer commits only after its Bronze
+  object write; validation commits after clean or DLQ routing.
+- Delivery is at-least-once. A retried Bronze replay may republish records;
+  deterministic ordering and detection keys make the demo reproducible, while
+  downstream batch natural keys remain the authoritative deduplication.
+- Invalid source records are retained in the DLQ, not silently discarded.
+- Existing generic Kafka/MinIO factories and quarantine/logging utilities are
+  reused; no new infrastructure service is introduced.
 
-Producers are idempotent (`enable_idempotence=True`, `acks=all`) to avoid duplicates on retry.
+## 5. End-to-end flow
 
-## 5. Consumer Design
+```mermaid
+flowchart LR
+    API["FIRMS connector (hours latency)"] --> RAW["eo.fire.detections.raw"]
+    BRONZE["Recent Bronze FIRMS replay<br/>original event time"] --> RAW
+    RAW --> LAND["raw_ingest_consumer"] --> B["Bronze FIRMS NDJSON"]
+    RAW --> VAL["validation_consumer"]
+    VAL --> CLEAN["eo.fire.detections.cleaned"]
+    VAL --> DLQ["eo.fire.detections.dlq"]
+    CLEAN --> SPARK["AOI attribution<br/>1h event-time windows<br/>6h watermark"]
+    SPARK --> SILVER["Silver stream_fire_aoi_1h"]
+    SILVER -. "AOI/day check" .-> GOLD["Gold kpi_wildfire_aoi_daily"]
+```
 
-| Consumer | Role |
-| --- | --- |
-| `raw_ingest_consumer` | storage writer: batches → Bronze NDJSON in MinIO |
-| `validation_consumer` | validates → `cleaned` or `dlq` (quarantine) |
+The manual `platform_streaming_pipeline` DAG starts Spark, replays recent
+Bronze, runs the bounded consumers, and logs
+`fire_replay_produce`, `raw_ingest_consumer`, `validation_consumer`, and
+`stream_fire_aoi_1h` in `metadata.streaming_run_detail`.
 
-A separate "raw" writer guarantees durability before any transformation; the validation consumer is independently scalable.
+## Cross references
 
-## 6. Offset Management Strategy
-
-- `enable_auto_commit=False`; offsets committed **only after** a durable Bronze write or successful route → **at-least-once** delivery.
-- Consumer group ids: `bronze-raw-writer`, `telemetry-validator`.
-- On handler failure, offsets are not committed → message is re-delivered; persistent failures route to DLQ.
-
-## Cross References
-
-- [10-error-handling.md](10-error-handling.md) · [11-observability.md](11-observability.md) · [13-scalability.md](13-scalability.md)
+- [Transformation streaming design](../transformation/05-streaming-processing.md)
+- [Operations §9–§13](../../OPERATIONS.md)
+- [Ingestion ADRs](16-adr.md)

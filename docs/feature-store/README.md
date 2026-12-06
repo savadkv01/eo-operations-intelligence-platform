@@ -30,6 +30,6 @@ readiness-aware online endpoint, and an Airflow materialization trigger.
 - Operator steps: [OPERATIONS.md](../../OPERATIONS.md#15-feature-store-phase-13)
 
 **Release constraint:** feature registration is not feature certification. At
-the current readiness baseline, only synthetic demo features and restricted
-scene-catalog metadata can be materialized. They are explicitly marked with
-their permitted uses; all other feature views are blocked.
+the current readiness baseline, restricted scene-catalog metadata is the only
+materialized view. Its permitted use is catalog discovery, not image analysis;
+other feature views remain blocked pending source and quality evidence.

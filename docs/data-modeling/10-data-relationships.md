@@ -4,29 +4,27 @@
 
 ## Core Relationships
 
+Satellite operations, telemetry, launch, and space-weather relationships were
+transferred to the separate SSA project and are not active EO model entities.
+
 | Relationship | Cardinality |
 | --- | --- |
-| Satellite ↔ Mission | many-to-one |
-| Satellite ↔ Telemetry | one-to-many |
-| Launch ↔ Satellite | one-to-many |
-| Space weather ↔ Telemetry anomalies | one-to-many |
-| Earth observation ↔ Climate events | many-to-many |
+| Fire detection ↔ AOI / geographic reference | many-to-many |
+| Fire detection ↔ Observation date | many-to-one |
 | Vessel ↔ AOI (geo) | many-to-many |
+| Vessel activity ↔ Observation date | many-to-one |
+| Scene ↔ AOI (geo) | many-to-one |
 | Scene ↔ Provider | many-to-one |
 
 ## ER Diagram
 
 ```mermaid
 erDiagram
-    dim_mission ||--o{ dim_satellite : has
-    dim_satellite ||--o{ ts_telemetry : emits
-    fact_launch ||--o{ dim_satellite : deploys
-    dim_storm ||--o{ fact_weather_impact : drives
-    dim_satellite ||--o{ fact_weather_impact : affected
     fact_fire_detection }o--o{ dim_geo : observes
-    dim_geo ||--o{ fact_flood_extent : covers
+    fact_fire_detection }o--|| dim_date : observed_on
     dim_vessel ||--o{ fact_vessel_activity : reports
     dim_geo ||--o{ fact_vessel_activity : locates
+    fact_vessel_activity }o--|| dim_date : observed_on
     dim_provider ||--o{ fact_scene_catalog : supplies
     dim_geo ||--o{ fact_scene_catalog : frames
 ```

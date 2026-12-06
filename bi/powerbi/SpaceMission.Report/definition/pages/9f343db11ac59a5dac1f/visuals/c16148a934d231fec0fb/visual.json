@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.10.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
   "name": "c16148a934d231fec0fb",
   "position": {
-    "x": 24,
-    "y": 430,
-    "z": 4,
+    "x": 24.0,
+    "y": 430.0,
+    "width": 1220.0,
     "height": 310,
-    "width": 1220,
+    "z": 4,
     "tabOrder": 4
   },
   "visual": {
@@ -27,8 +27,7 @@
                 }
               },
               "queryRef": "air_quality_daily.event_date",
-              "nativeQueryRef": "event_date",
-              "active": true
+              "nativeQueryRef": "event_date"
             }
           ]
         },

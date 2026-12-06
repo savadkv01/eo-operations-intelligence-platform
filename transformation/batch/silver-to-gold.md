@@ -1,24 +1,17 @@
 # Design — Silver → Gold (batch)
 
-> Code: [silver_to_gold.py](silver_to_gold.py) · dbt: [../dbt/models/gold/](../dbt/models/gold/) · Spec: [docs/transformation/04-silver-gold.md](../../docs/transformation/04-silver-gold.md)
+The [EO](silver_to_gold.py) and [climate](climate_silver_to_gold.py) rules
+produce the lakehouse marts through [gold_lakehouse.py](gold_lakehouse.py).
+The [climate dbt models](../dbt/models/climate/) provide a separate SQL
+demonstrator.
 
-## Gold marts
+| Domain | Example mart | Grain |
+| --- | --- | --- |
+| Earth observation | `kpi_eo_daily` | grid cell / day |
+| Wildfire | `kpi_wildfire_aoi_daily` | AOI / day |
+| Maritime | `fact_maritime_activity_daily` | AOI / day |
+| Air quality | `fact_air_quality_daily` | AOI / day |
+| Climate | `fact_climate_indicator_daily` | AOI / day |
 
-| Mart | Function | Grain | dbt model |
-| --- | --- | --- | --- |
-| Satellite Health | `gold_satellite_health` | sat / day | `fact_sat_health.sql` |
-| Launch Performance | `gold_launch_performance` | provider / month | — |
-| Space Weather Impact | `gold_space_weather_impact` | day | `fact_weather_impact.sql` |
-| Earth Observation | `gold_earth_observation` | geo_key / day | — |
-
-## KPI definitions (single source)
-
-- `health_score = mean(health_weight) × (1 − 0.5·anomaly_density)`
-- `anomaly_rate = anomaly_samples / telemetry_samples`
-- `success_rate = successes / launches`
-
-The Python functions and dbt SQL implement identical KPI math; dbt tests enforce grain uniqueness and value ranges (`accepted_range` 0–1).
-
-## Why two implementations
-
-Pure-Python = offline/laptop + unit tests. dbt SQL = production Gold with lineage + tests. Shared test cases keep them in sync (see ADR-2).
+The Python lakehouse writer is retained for EO spatial attribution; dbt's
+climate models remain independent of the removed simulation models.

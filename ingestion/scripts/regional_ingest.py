@@ -1,4 +1,4 @@
-"""Regional AOI ingestion (UAE-GULF and INDIA) for the daily driver and backfills.
+"""Regional AOI ingestion (UAE-GULF and INDIA) for on-demand runs and backfills.
 
 One plan per region (``settings.climate.region_sources``) keeps request volume
 bounded: FIRMS per AOI box (not a national rectangle) with a fixed detection cap,
@@ -40,6 +40,7 @@ from ingestion.config.settings import settings
 #: ``OPENAQ_MAX_PAGES`` is the newest-first request budget per sensor: 6 requests
 #: of up to 1000 rows cover a 14-day window of 15-minute data (3-day windows).
 OPENAQ_MAX_LOCATIONS = 25
+OPENAQ_MONITOR_MAX_LOCATIONS = 100
 OPENAQ_LIMIT = 1000
 OPENAQ_MAX_PAGES = 6
 #: Hourly averages: a 30-day window is <= 720 rows, i.e. one request per window.
@@ -56,9 +57,14 @@ _RESULT_PREFIX_SOURCE = {
 }
 
 
-def _run(results: dict[str, Any], key: str, fn: Callable[[], dict[str, Any]]) -> None:
+def _run(results: dict[str, Any], key: str, fn: Callable[[], dict[str, Any]],
+         *, window: tuple[date, date] | None = None) -> None:
     try:
-        results[key] = fn()
+        result = fn()
+        if window is not None:
+            result = {**result, "window_start": window[0].isoformat(),
+                      "window_end": window[1].isoformat()}
+        results[key] = result
     except Exception as exc:  # noqa: BLE001 - one bad source must not abort the region
         results[key] = {"error": str(exc)}
 
@@ -137,11 +143,13 @@ def ingest_region(region: str, start: date, end: date, *,
                   sources: tuple[str, ...] | None = None,
                   firms_nrt_start_date: date | None = None,
                   openaq_resolution: str = "measurements",
-                  aois: tuple[str, ...] | None = None) -> dict[str, Any]:
+                  aois: tuple[str, ...] | None = None,
+                  window_resolver: Callable[[str, int, int, int],
+                                             tuple[date, date]] | None = None) -> dict[str, Any]:
     """Land one region's sources for ``[start, end]`` (UTC dates) in Bronze.
 
-    ``firms_backfill=False`` requests the latest ``firms_daily_day_range`` days
-    (daily run); ``True`` walks ``[start, end]`` in 5-day historical windows,
+    ``firms_backfill=False`` requests the latest ``firms_daily_day_range`` days;
+    ``True`` walks ``[start, end]`` in 5-day historical windows,
     routing days before ``firms_nrt_start_date`` to the FIRMS archive product.
     ``sources`` restricts the run to a subset of the plan's source names (and
     may add backfill-only sources such as ``power``); ``aois`` restricts every
@@ -159,71 +167,127 @@ def ingest_region(region: str, start: date, end: date, *,
                 for name, plan_aois in plan.items()}
     climate = settings.climate
     results: dict[str, Any] = {}
-    date_range = f"{start.isoformat()}T00:00:00Z/{end.isoformat()}T23:59:59Z"
+
+    def source_window(unit_name: str, initial_days: int, overlap_days: int,
+                      end_lag_days: int = 1) -> tuple[date, date]:
+        if window_resolver is not None:
+            return window_resolver(unit_name, initial_days, overlap_days, end_lag_days)
+        return start, end
 
     from ingestion.api.nasa_firms import FirmsConnector
     for aoi in plan.get("firms", ()):
         area = climate.firms_area(aoi)
-        windows = (firms_source_windows(start, end, nrt_start=firms_nrt_start_date,
-                                        nrt_source=climate.firms_source,
-                                        archive_source=climate.firms_archive_source)
-                   if firms_backfill
-                   else [(climate.firms_source, None, climate.firms_daily_day_range)])
-        for source, window_date, days in windows:
-            suffix = f":{window_date}" if window_date else ""
-            _run(results, f"FIRMS:{aoi}{suffix}", lambda a=area, d=window_date, n=days, s=source:
-                 run_connector_to_bronze(
-                     FirmsConnector(), source=s, area=a, days=n, date=d,
-                     max_records=climate.firms_max_records_per_request))
+        unit_name = f"FIRMS:{aoi}"
+        window = source_window(unit_name, initial_days=2, overlap_days=2, end_lag_days=0)
+        use_backfill = firms_backfill or window_resolver is not None
+        requests = (firms_source_windows(
+            window[0], window[1], nrt_start=firms_nrt_start_date,
+            nrt_source=climate.firms_source, archive_source=climate.firms_archive_source)
+            if use_backfill else
+            [(climate.firms_source, None, climate.firms_daily_day_range)])
+
+        def ingest_firms_area(request_area: str = area,
+                              request_windows: list[tuple[str, str | None, int]] = requests
+                              ) -> dict[str, Any]:
+            landed = [run_connector_to_bronze(
+                FirmsConnector(), source=source, area=request_area, days=days,
+                date=request_date, max_records=climate.firms_max_records_per_request)
+                for source, request_date, days in request_windows]
+            return {
+                "source": "FIRMS",
+                "records": sum(result.get("records", 0) for result in landed),
+                "keys": [result.get("key") for result in landed if result.get("key")],
+                "batch_ids": [result.get("batch_id") for result in landed
+                              if result.get("batch_id")],
+                "coverage": (
+                    "capped" if any(result.get("coverage") == "capped" for result in landed)
+                    else "complete"
+                ),
+                "coverage_notes": [note for result in landed
+                                   for note in result.get("coverage_notes", [])],
+            }
+
+        _run(results, unit_name, ingest_firms_area,
+             window=window if use_backfill else None)
 
     from ingestion.api.openaq import OpenAqConnector
     hourly = openaq_resolution == "hours"
     window_days = OPENAQ_HOURLY_WINDOW_DAYS if hourly else 3
-    max_pages = (math.ceil(((end - start).days + 1) / window_days) + 2
-                 if hourly else OPENAQ_MAX_PAGES)
     for aoi in plan.get("openaq", ()):
-        _run(results, f"OPENAQ:{aoi}", lambda a=aoi: run_connector_to_bronze(
+        unit_name = f"OPENAQ:{aoi}"
+        window = source_window(unit_name, initial_days=14, overlap_days=3)
+        max_pages = max(
+            OPENAQ_MAX_PAGES,
+            math.ceil(((window[1] - window[0]).days + 1) / window_days) + 2,
+        )
+        _run(results, unit_name, lambda a=aoi, w=window: run_connector_to_bronze(
             OpenAqConnector(), aoi_id=a, pollutants=list(climate.openaq_pm_pollutants),
-            date_from=start.isoformat(), date_to=end.isoformat(),
+            date_from=w[0].isoformat(), date_to=w[1].isoformat(),
             limit=OPENAQ_LIMIT, max_pages=max_pages,
-            max_locations=OPENAQ_MAX_LOCATIONS, window_days=window_days,
-            resolution=openaq_resolution))
+            max_locations=(
+                OPENAQ_MONITOR_MAX_LOCATIONS
+                if a in climate.openaq_monitor_only_aois else OPENAQ_MAX_LOCATIONS
+            ),
+            window_days=window_days, resolution=openaq_resolution,
+            monitors_only=a in climate.openaq_monitor_only_aois), window=window)
 
     from ingestion.api.gee_s5p import GeeS5pConnector
     for aoi in plan.get("tropomi", ()):
         for product in climate.tropomi_products:
-            _run(results, f"TROPOMI:{aoi}:{product}", lambda a=aoi, p=product:
+            unit_name = f"TROPOMI:{aoi}:{product}"
+            window = source_window(unit_name, initial_days=14, overlap_days=7)
+            date_range = f"{window[0].isoformat()}T00:00:00Z/{window[1].isoformat()}T23:59:59Z"
+            _run(results, unit_name, lambda a=aoi, p=product, dr=date_range:
                  run_connector_to_bronze(GeeS5pConnector(), aoi_id=a, product=p,
-                                         datetime_range=date_range))
+                                          datetime_range=dr), window=window)
 
     from ingestion.api.gee_aod import GeeAodConnector
     for aoi in plan.get("aod", ()):
-        _run(results, f"MODIS_AOD:{aoi}", lambda a=aoi: run_connector_to_bronze(
-            GeeAodConnector(), aoi_id=a, sensor="MODIS", datetime_range=date_range))
+        unit_name = f"MODIS_AOD:{aoi}"
+        window = source_window(unit_name, initial_days=14, overlap_days=7)
+        date_range = f"{window[0].isoformat()}T00:00:00Z/{window[1].isoformat()}T23:59:59Z"
+        _run(results, unit_name, lambda a=aoi, dr=date_range: run_connector_to_bronze(
+            GeeAodConnector(), aoi_id=a, sensor="MODIS", datetime_range=dr), window=window)
 
     from ingestion.api.gee_sentinel2 import GeeSentinel2IndexConnector
     for index in ("ndvi", "ndwi"):
         for aoi in plan.get(index, ()):
-            _run(results, f"SENTINELHUB_STATS:{index.upper()}:{aoi}", lambda a=aoi, i=index:
+            unit_name = f"SENTINELHUB_STATS:{index.upper()}:{aoi}"
+            window = source_window(unit_name, initial_days=14, overlap_days=14)
+            date_range = f"{window[0].isoformat()}T00:00:00Z/{window[1].isoformat()}T23:59:59Z"
+            _run(results, unit_name, lambda a=aoi, i=index, dr=date_range:
                  run_connector_to_bronze(GeeSentinel2IndexConnector(), index=i.upper(),
-                                         bbox=climate.bbox(a), datetime_range=date_range))
+                                          bbox=climate.bbox(a), datetime_range=dr),
+                 window=window)
 
     from ingestion.api.gfw_4wings import GFW_DATASETS, GfwAreaConnector
-    gfw_start = end - timedelta(days=max(climate.gfw_lookback_days, (end - start).days + 1) - 1)
     for aoi in plan.get("gfw", ()):
         for dataset in GFW_DATASETS:
-            _run(results, f"GFW_4WINGS:{aoi}:{dataset}", lambda a=aoi, d=dataset:
+            unit_name = f"GFW_4WINGS:{aoi}:{dataset}"
+            window = source_window(unit_name, initial_days=climate.gfw_lookback_days,
+                                   overlap_days=7)
+            if window_resolver is None:
+                gfw_start = end - timedelta(
+                    days=max(climate.gfw_lookback_days, (end - start).days + 1) - 1)
+            else:
+                gfw_start = window[0]
+            _run(results, unit_name, lambda a=aoi, d=dataset, w=window, gs=gfw_start:
                  run_connector_to_bronze(GfwAreaConnector(), aoi_id=a, dataset=d,
-                                         date_from=gfw_start.isoformat(), date_to=end.isoformat()))
+                                          date_from=gs.isoformat(), date_to=w[1].isoformat()),
+                 window=window)
 
     if sources is not None and "power" in sources:
         from ingestion.api.nasa_power import PowerConnector
         for aoi, (lat, lon) in power_points(region).items():
             if aois is not None and aoi not in aois:
                 continue
-            _run(results, f"POWER:{aoi}", lambda a=aoi, la=lat, lo=lon: run_connector_to_bronze(
-                PowerConnector(), latitude=la, longitude=lo, aoi_id=a,
-                start=start.strftime("%Y%m%d"), end=end.strftime("%Y%m%d")))
+            unit_name = f"POWER:{aoi}"
+            window = source_window(unit_name, initial_days=14, overlap_days=7)
+            _run(results, unit_name, lambda a=aoi, la=lat, lo=lon, w=window:
+                 run_connector_to_bronze(
+                     PowerConnector(), latitude=la, longitude=lo, aoi_id=a,
+                     start=w[0].strftime("%Y%m%d"), end=w[1].strftime("%Y%m%d")),
+                 window=window)
     return results
 
 
@@ -244,7 +308,8 @@ def failed_sources(results: dict[str, Any]) -> list[str]:
     """Plan source names with at least one errored request in ``results``."""
     failed = set()
     for key, value in results.items():
-        if isinstance(value, dict) and "error" in value:
+        if (isinstance(value, dict)
+                and ("error" in value or value.get("coverage") == "capped")):
             prefix = next((p for p in sorted(_RESULT_PREFIX_SOURCE, key=len, reverse=True)
                            if key.startswith(p + ":") or key == p), None)
             failed.add(_RESULT_PREFIX_SOURCE.get(prefix, key.split(":", 1)[0].lower()))
@@ -291,8 +356,13 @@ def run_chunked_backfill(region: str, start: date, end: date, *, chunk_days: int
             "status": "partial" if failed else "ok",
             "failed_sources": failed,
             "requests": len(results),
-            "errors": {k: v["error"][:300] for k, v in results.items()
-                       if isinstance(v, dict) and "error" in v},
+            "errors": {
+                k: str(v.get("error") or "; ".join(v.get("coverage_notes", []))
+                       or "coverage capped")[:300]
+                for k, v in results.items()
+                if isinstance(v, dict)
+                and ("error" in v or v.get("coverage") == "capped")
+            },
             "finished_at": datetime.now(timezone.utc).isoformat(),
         }
         _write_state(state_path, state)

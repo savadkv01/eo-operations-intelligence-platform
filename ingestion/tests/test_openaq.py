@@ -151,6 +151,57 @@ def test_openaq_paginates_station_locations_up_to_configured_cap():
     assert [envelope.payload["locationId"] for envelope in envelopes] == [1, 2]
 
 
+def test_openaq_measurement_paging_does_not_skip_location_pages():
+    first_location = {"results": [
+        _location(1, "Delhi-1", [_sensor(10, "pm25")]),
+    ]}
+    second_location = {"results": [
+        _location(2, "Delhi-2", [_sensor(20, "pm25")]),
+    ]}
+    conn = OpenAqConnector(
+        http=SequencedHttp(
+            first_location,
+            {"results": [_measurement(12.0, "2026-10-30T00:00:00Z")]},
+            {"results": []},
+            second_location,
+            {"results": [_measurement(13.0, "2026-10-30T00:00:00Z")]},
+        ),
+        api_key="k",
+    )
+
+    conn.fetch_raw(
+        aoi_id="IN-PB-HR", pollutants=["pm25"], limit=1,
+        max_locations=2, location_page_size=1,
+    )
+
+    location_calls = [
+        call for call in conn.http.calls if call[0] == conn.LOCATIONS_URL
+    ]
+    assert [call[1]["params"]["page"] for call in location_calls] == [1, 2]
+
+
+def test_openaq_monitor_filter_and_metadata_are_preserved():
+    location = _location(1, "Punjab monitor", [_sensor(10, "pm25")])
+    location["isMonitor"] = True
+    location["provider"] = {"name": "CPCB"}
+    conn = OpenAqConnector(
+        http=SequencedHttp(
+            {"results": [location]},
+            {"results": [_measurement(12.0, "2026-10-30T00:00:00Z")]},
+        ),
+        api_key="k",
+    )
+
+    records, _ = conn.fetch_raw(
+        aoi_id="IN-PB-HR", pollutants=["pm25"], monitors_only=True,
+    )
+
+    location_params = conn.http.calls[0][1]["params"]
+    assert location_params["monitor"] is True
+    assert records[0]["is_monitor"] is True
+    assert records[0]["provider"] == {"name": "CPCB"}
+
+
 def test_openaq_defaults_start_date_from_requested_end_date():
     locations = {"results": [_location(1, "Dubai-1", [_sensor(10, "o3")])]}
     measurements = {"results": [_measurement(30.0, "2026-10-31T00:00:00Z", "o3")]}
