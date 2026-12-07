@@ -127,6 +127,25 @@ def test_finish_rejects_invalid_status(fake_db):
         logger.finish(status="NOPE")
 
 
+def test_finish_accepts_partial_status(fake_db):
+    logger = rl.StageRunLogger("ingestion", "run-123")
+    logger.finish(status="PARTIAL", error="OPENAQ:AOI-AUH")
+
+    update_sql, update_params = fake_db.executed[-1]
+    assert "status = %s" in update_sql
+    assert update_params[0] == "PARTIAL"
+
+
+def test_summarize_units_counts_failed_empty_success(fake_db):
+    fake_db.executed.clear()
+    fake_db._fetch_result = (2, 1, 4)
+    logger = rl.StageRunLogger("ingestion", "run-123")
+
+    summary = logger.summarize_units()
+
+    assert summary == {"FAILED": 2, "EMPTY": 1, "SUCCESS": 4}
+
+
 def test_timed_logs_success_with_rows(fake_db):
     logger = rl.StageRunLogger("ingestion", "run-123")
     with rl.timed(logger, "FIRMS") as result:
@@ -164,3 +183,48 @@ def test_run_logged_returns_callable_result(fake_db):
     sql, params = fake_db.executed[-1]
     assert params[2] == "SUCCESS"
     assert params[5] == 24
+
+
+def test_gfw_four_wings_empty_needs_source_specific_evidence():
+    from pipelines.dags.batch_pipeline_dag import _classify_empty_unit
+
+    assert _classify_empty_unit("GFW_4WINGS:IN-MUM:fishing_effort") == "empty_unexpected"
+    assert _classify_empty_unit("OPENAQ:AOI-AUH") == "empty_source_stale"
+
+
+def test_ingestion_does_not_advance_incomplete_or_unverified_windows(monkeypatch):
+    from ingestion.scripts import run_full_batch_ingest
+    from pipelines.dags import batch_pipeline_dag as dag
+
+    window = {"window_start": "2026-11-29", "window_end": "2026-12-05"}
+    results = {
+        "GFW_4WINGS:IN-MUM:fishing_effort": {**window, "records": 0, "coverage": "complete"},
+        "OPENAQ:AOI-AUH": {**window, "records": 0, "coverage": "complete"},
+        "OPENAQ:IN-DEL-NCR": {**window, "records": 3, "coverage": "capped"},
+        "FIRMS": {**window, "records": 0, "coverage": "complete"},
+        "OPENAQ:IN-PB-HR": {**window, "records": 2, "coverage": "complete"},
+    }
+
+    class Logger:
+        def __init__(self):
+            self.units = {}
+            self.finished = None
+        def start(self):
+            pass
+        def log_unit(self, name, **kwargs):
+            self.units[name] = kwargs
+        def finish(self, **kwargs):
+            self.finished = kwargs
+
+    logger = Logger()
+    advances = []
+    monkeypatch.setattr(dag, "_stage_logger", lambda *_args, **_kwargs: logger)
+    monkeypatch.setattr(run_full_batch_ingest, "main", lambda **_kwargs: results)
+    monkeypatch.setattr(dag, "record_successful_window", lambda *args, **kwargs: advances.append(args[1]))
+    dag._run_ingestion(dag_run=type("DagRun", (), {"conf": {}})(), run_id="run")
+
+    assert set(advances) == {"FIRMS", "OPENAQ:IN-PB-HR"}
+    assert logger.finished["status"] == "PARTIAL"
+    assert logger.units["OPENAQ:IN-DEL-NCR"]["status"] == "PARTIAL"
+    assert logger.units["GFW_4WINGS:IN-MUM:fishing_effort"]["details"]["watermark_advanced"] is False
+    assert logger.units["OPENAQ:AOI-AUH"]["details"]["watermark_advanced"] is False

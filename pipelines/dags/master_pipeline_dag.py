@@ -60,7 +60,7 @@ def _master_finish(**context) -> None:
 
     batch_status = batch_row[0] if batch_row else "UNKNOWN"
     streaming_status = streaming_row[0] if streaming_row else "UNKNOWN"
-    overall = "SUCCESS" if batch_status == "SUCCESS" and streaming_status == "SUCCESS" else "FAILED"
+    overall = "SUCCESS" if batch_status == "SUCCESS" and streaming_status == "SUCCESS" else "PARTIAL" if batch_status == "PARTIAL" or streaming_status == "PARTIAL" else "FAILED"
     error = None if overall == "SUCCESS" else f"batch={batch_status}, streaming={streaming_status}"
 
     StageRunLogger("master", run_id).finish(
@@ -97,6 +97,7 @@ def build_dag() -> "DAG | None":
             poke_interval=30,
             reset_dag_run=True,
             failed_states=["failed"],
+            execution_timeout=timedelta(minutes=136),
         )
 
         trigger_streaming = TriggerDagRunOperator(

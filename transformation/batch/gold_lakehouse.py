@@ -37,8 +37,10 @@ from transformation.batch.bronze_to_silver import (
 )
 from transformation.batch.climate_silver_to_gold import (
     gold_air_quality_daily, gold_climate_indicator_daily, gold_dust_event_daily,
+    gold_dust_observation_daily,
     gold_vegetation_health_daily,
 )
+from transformation.batch.thermal_baseline import thermal_baseline_dimension
 from transformation.batch.silver_to_gold import (
     fire_aoi_attribution,
     gold_aoi_validation, gold_earth_observation, gold_flood_aoi,
@@ -108,7 +110,10 @@ def _aoi_centroids(aois: list[dict[str, Any]]) -> dict[str, tuple[float, float]]
 
 
 def build_marts(silver: dict[str, list[dict[str, Any]]],
-                aois: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+                aois: list[dict[str, Any]], *,
+                thermal_baselines: list[dict[str, Any]] | None = None,
+                thermal_as_of: dict[tuple[str, str], str] | None = None,
+                ) -> dict[str, list[dict[str, Any]]]:
     """Compute every Gold mart from Silver rows + the AOI reference (pure Python)."""
     fire = silver.get("fire", [])
     index = silver.get("index", [])
@@ -128,7 +133,7 @@ def build_marts(silver: dict[str, list[dict[str, Any]]],
     wildfire = gold_wildfire_aoi(fire, aois)
     flood = gold_flood_aoi(index, aois)
     aoi_regions = {a.get("aoi_key"): a.get("region") for a in aois}
-    return {
+    marts = {
         # --- MVP Earth-observation marts ---
         "kpi_wildfire_aoi_daily": wildfire,
         "fire_aoi_attribution": fire_aoi_attribution(fire, aois),
@@ -144,9 +149,17 @@ def build_marts(silver: dict[str, list[dict[str, Any]]],
         "fact_dust_event_daily": gold_dust_event_daily(
             aerosol, atmos, wind_by_aoi_day=wind_by_aoi_day, aoi_regions=aoi_regions,
             aoi_centroids=_aoi_centroids(aois)),
-        "fact_climate_indicator_daily": gold_climate_indicator_daily(index, aois),
+        "fact_climate_indicator_daily": gold_climate_indicator_daily(
+            index, aois, thermal_baselines=thermal_baselines, thermal_as_of=thermal_as_of),
         "fact_vegetation_health_daily": gold_vegetation_health_daily(index, aois),
     }
+    if thermal_baselines:
+        marts["dim_climate_baseline"] = thermal_baseline_dimension(thermal_baselines)
+    if "surface_obs" in silver:
+        marts["fact_dust_observation_daily_candidate"] = gold_dust_observation_daily(
+            silver["surface_obs"]
+        )
+    return marts
 
 
 def _gold_spark_schemas():  # pragma: no cover - needs Spark
@@ -220,6 +233,8 @@ def _gold_spark_schemas():  # pragma: no cover - needs Spark
         # --- Climate / dust / air-quality marts (Phase 9b) ---
         "fact_air_quality_daily": StructType([
             _s("aoi_key"), _s("date_key"), _d("pm25_mean"), _d("pm25_max"),
+            _d("pm25_ref_mean"), _d("pm25_lowcost_mean"),
+            _l("reference_station_count"), _l("lowcost_station_count"),
             _d("pm10_mean"), _d("pm10_max"), _d("no2_column_mean"),
             _d("so2_column_mean"), _d("co_column_mean"), _d("o3_column_mean"),
             _l("station_count"), _d("column_valid_fraction"), _l("aqi_pm25"),
@@ -234,13 +249,24 @@ def _gold_spark_schemas():  # pragma: no cover - needs Spark
         ]),
         "fact_climate_indicator_daily": StructType([
             _s("aoi_key"), _s("date_key"), _d("lst_c"), _d("lst_anomaly_c"),
-            _d("sst_c"), _d("sst_anomaly_c"), _d("ndwi_mean"),
+            _s("lst_baseline_version"), _s("lst_baseline_snapshot_id"), _s("lst_baseline_sha256"),
+            _d("sst_c"), _d("sst_anomaly_c"),
+            _s("sst_baseline_version"), _s("sst_baseline_snapshot_id"), _s("sst_baseline_sha256"),
+            _d("ndwi_mean"),
             _d("tree_cover_loss_ha"), _d("desertification_proxy"),
             _l("lst_anomaly_band"), _b("warming_flag"), _b("desertification_flag"),
+        ]),
+        "dim_climate_baseline": StructType([
+            _s("aoi_key"), _s("measure"), _l("doy"), _d("mean"), _d("std"),
+            _l("n_years"), _l("n_observations"), _s("period_start"), _s("period_end"),
+            _s("version"), _s("snapshot_id"), _s("source"), _s("unit"), _s("source_cutoff"),
+            _s("calendar"), _l("window_days"), _s("candidate_sha256"),
+            _s("reviewer"), _s("evidence_ref"), _s("reviewed_at"), _s("published_at"),
         ]),
         "fact_vegetation_health_daily": StructType([
             _s("aoi_key"), _s("date_key"), _d("ndvi_mean"), _d("ndvi_max"),
             _d("evi_mean"), _d("ndvi_trend_30d"), _d("valid_pixel_fraction"),
+            _d("evi_valid_pixel_fraction"),
             _l("ndvi_health_band"), _b("crop_stress_applicable"), _b("crop_stress_flag"),
         ]),
     }

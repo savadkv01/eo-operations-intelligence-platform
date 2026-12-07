@@ -1,0 +1,187 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "5f372ab021a80c8e22eb",
+  "position": {
+    "x": 24.0,
+    "y": 234.0,
+    "width": 604.0,
+    "height": 340,
+    "z": 9,
+    "tabOrder": 9
+  },
+  "visual": {
+    "visualType": "lineChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "ReportDate"
+                    }
+                  },
+                  "Property": "Date"
+                }
+              },
+              "queryRef": "ReportDate.Date",
+              "nativeQueryRef": "Date"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "air_quality_daily"
+                    }
+                  },
+                  "Property": "AX PM2.5 actual"
+                }
+              },
+              "queryRef": "air_quality_daily.AX PM2.5 actual",
+              "nativeQueryRef": "AX PM2.5 actual",
+              "displayName": "Observed"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "air_quality_daily"
+                    }
+                  },
+                  "Property": "AX PM2.5 7-day average"
+                }
+              },
+              "queryRef": "air_quality_daily.AX PM2.5 7-day average",
+              "nativeQueryRef": "AX PM2.5 7-day average",
+              "displayName": "7-day average"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "air_quality_daily"
+                    }
+                  },
+                  "Property": "AX PM2.5 trend projection"
+                }
+              },
+              "queryRef": "air_quality_daily.AX PM2.5 trend projection",
+              "nativeQueryRef": "AX PM2.5 trend projection",
+              "displayName": "Trend / projection"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "air_quality_daily"
+                    }
+                  },
+                  "Property": "AX PM2.5 projection upper"
+                }
+              },
+              "queryRef": "air_quality_daily.AX PM2.5 projection upper",
+              "nativeQueryRef": "AX PM2.5 projection upper",
+              "displayName": "Upper 95%"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "air_quality_daily"
+                    }
+                  },
+                  "Property": "AX PM2.5 projection lower"
+                }
+              },
+              "queryRef": "air_quality_daily.AX PM2.5 projection lower",
+              "nativeQueryRef": "AX PM2.5 projection lower",
+              "displayName": "Lower 95%"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "ReportDate"
+                  }
+                },
+                "Property": "Date"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ]
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'PM2.5 (ug/m3): observed, 7-day average and 30-day linear projection with approx. 95% band'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            },
+            "transparency": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

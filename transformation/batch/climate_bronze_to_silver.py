@@ -18,6 +18,7 @@ and offline paths share one definition of "clean" (existing convention).
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any, Callable, Iterable
 
 from transformation.batch.bronze_to_silver import SilverResult, _quarantine
@@ -25,6 +26,7 @@ from transformation.cleaning.cleaning_rules import CleanResult, natural_key
 from transformation.cleaning.climate.aerosol import clean_aerosol
 from transformation.cleaning.climate.air_quality import clean_air_quality, flag_sensor_anomalies
 from transformation.cleaning.climate.atmos_column import clean_atmos_column
+from transformation.cleaning.climate.surface_obs import clean_surface_obs
 from transformation.cleaning.climate.wind import clean_power_wind
 from transformation.geospatial.aoi_geometry import (
     aoi_bbox_index,
@@ -39,6 +41,7 @@ def _apply(records: Iterable[dict[str, Any]],
            *, entity: str, key_fields: list[str],
            precedence: Callable[[dict[str, Any]], Any] | None = None,
            geometry_reason: Callable[[dict[str, Any]], str | None] | None = None,
+           conflict_fields: tuple[str, ...] = (),
            ) -> SilverResult:
     """Clean, quarantine failures, then keep the latest row per natural key.
 
@@ -51,6 +54,7 @@ def _apply(records: Iterable[dict[str, Any]],
     or superseded (ADR-12) before cleaning.
     """
     best: dict[tuple, tuple[tuple[str, Any], dict[str, Any]]] = {}
+    seen_conflicts: dict[tuple, dict[str, Any]] = {}
     quarantine: list[dict[str, Any]] = []
     for rec in records:
         reason = geometry_reason(rec) if geometry_reason else None
@@ -65,6 +69,14 @@ def _apply(records: Iterable[dict[str, Any]],
         rank = (str(row.get("event_ts", "")), precedence(row) if precedence else 0)
         key = natural_key(row, key_fields)
         current = best.get(key)
+        if conflict_fields:
+            known = seen_conflicts.setdefault(key, {})
+            for field in conflict_fields:
+                incoming = row.get(field)
+                if incoming is not None and field in known and known[field] != incoming:
+                    raise ValueError(f"{entity} has conflicting {field} for natural key {key}")
+                if incoming is not None:
+                    known[field] = incoming
         if current is None or rank >= current[0]:
             best[key] = (rank, row)
     return SilverResult(entity=entity, rows=[row for _, row in best.values()],
@@ -154,6 +166,17 @@ def silver_wind(records: list[dict[str, Any]],
     )
 
 
+def silver_surface_obs(records: Iterable[dict[str, Any]],
+                       aois: list[dict[str, Any]] | None = None) -> SilverResult:
+    """Conform METAR reports and deduplicate by station and UTC observation time."""
+    return _apply(
+        records, clean_surface_obs, entity="silver_surface_obs",
+        key_fields=["station", "event_ts"],
+        precedence=lambda row: str(row.get("_ingest_ts") or ""),
+        conflict_fields=("aoi_id",),
+    )
+
+
 # --- Spark entrypoint (requires infrastructure) -----------------------------
 
 def _silver_spark_schema(entity: str):  # pragma: no cover - needs Spark
@@ -165,7 +188,7 @@ def _silver_spark_schema(entity: str):  # pragma: no cover - needs Spark
     deterministic and lets an *empty* source still land a readable Parquet.
     """
     from pyspark.sql.types import (
-        DoubleType, StringType, StructField, StructType,
+        ArrayType, DoubleType, StringType, StructField, StructType,
     )
 
     def _s(name: str) -> StructField:
@@ -182,9 +205,11 @@ def _silver_spark_schema(entity: str):  # pragma: no cover - needs Spark
     schemas = {
         "air_quality": StructType([
             _s("air_quality_key"), _s("event_ts"), _s("stat_date"),
-            _s("location_id"), _s("pollutant_code"), _d("value_std"),
+            _s("location_id"), _s("sensor_id"), _s("pollutant_code"), _d("value_std"),
             _d("value_raw"), _s("unit_raw"), _d("latitude"), _d("longitude"),
             _s("geo_key"), _s("aoi_id"), _s("quality_flag"), _s("qa_reason"), _s("source"),
+            StructField("is_monitor", BooleanType(), True),
+            _s("provider"), _s("sensor_grade"),
             _s("_ingest_id"), _s("_batch_id"),
         ]),
         "aerosol": StructType([
@@ -207,6 +232,14 @@ def _silver_spark_schema(entity: str):  # pragma: no cover - needs Spark
             _d("longitude"), _s("time_standard"), _s("quality_flag"), _s("source"),
             _s("_ingest_id"), _s("_batch_id"),
         ]),
+        "surface_obs": StructType([
+            _s("station"), _s("event_ts"), _s("stat_date"), _s("aoi_id"),
+            StructField("dust_codes", ArrayType(StringType()), True),
+            _d("visibility_km"), _s("weather_raw"), _s("visibility_miles_raw"),
+            _s("metar_raw"), _s("wind_speed_knots_raw"), _s("wind_direction_raw"),
+            _s("quality_flag"), _s("source"), _s("_ingest_id"),
+            _s("_ingest_ts"), _s("_batch_id"),
+        ]),
     }
     return schemas.get(entity)
 
@@ -225,6 +258,7 @@ def run_spark(entity: str) -> None:  # pragma: no cover - needs Spark/MinIO
         "aerosol": (["MODIS_AOD"], silver_aerosol),
         "atmos_column": (["TROPOMI"], silver_atmos_column),
         "wind": (["POWER"], silver_wind),
+        "surface_obs": (["METAR"], silver_surface_obs),
     }
     if entity not in transforms:
         raise ValueError(f"unknown climate entity: {entity}")
@@ -252,6 +286,12 @@ def run_spark(entity: str) -> None:  # pragma: no cover - needs Spark/MinIO
     # Every climate entity needs the AOI seed: station tagging for air quality,
     # the retired/superseded geometry guard for the request-based entities.
     result = fn(_bronze_records(), load_aoi_reference())
+    if entity == "surface_obs" and result.quarantine:
+        reasons = Counter(reason for row in result.quarantine for reason in row["_reasons"])
+        raise ValueError(
+            f"METAR Silver rejected {len(result.quarantine)} records ({dict(reasons)}); "
+            "existing Silver data was not overwritten"
+        )
 
     schema = _silver_spark_schema(entity)
     frame = spark.createDataFrame(coerce_rows_to_schema(result.rows, schema), schema=schema)

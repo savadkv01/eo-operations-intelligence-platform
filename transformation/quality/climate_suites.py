@@ -323,6 +323,7 @@ def gold_vegetation_health_daily_suite() -> list[Expectation]:
         expect_value_in_range("ndvi_max", -1, 1),
         expect_value_in_range("evi_mean", -1, 1),
         expect_value_in_range("valid_pixel_fraction", 0, 1),
+        expect_value_in_range("evi_valid_pixel_fraction", 0, 1),
         expect_value_in_set("ndvi_health_band", {0, 1, 2, 3, 4}),
         # Cloud-free coverage floor (warn) — NDVI KPI marked estimated below 0.3.
         expect_value_in_range("valid_pixel_fraction", 0.3, 1, severity="warn"),

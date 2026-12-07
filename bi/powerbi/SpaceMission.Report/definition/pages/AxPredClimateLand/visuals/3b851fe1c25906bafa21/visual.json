@@ -1,0 +1,187 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "3b851fe1c25906bafa21",
+  "position": {
+    "x": 24.0,
+    "y": 234.0,
+    "width": 604.0,
+    "height": 340,
+    "z": 9,
+    "tabOrder": 9
+  },
+  "visual": {
+    "visualType": "lineChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "ReportDate"
+                    }
+                  },
+                  "Property": "Date"
+                }
+              },
+              "queryRef": "ReportDate.Date",
+              "nativeQueryRef": "Date"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "climate_indicator_daily"
+                    }
+                  },
+                  "Property": "AX NDWI actual"
+                }
+              },
+              "queryRef": "climate_indicator_daily.AX NDWI actual",
+              "nativeQueryRef": "AX NDWI actual",
+              "displayName": "Observed"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "climate_indicator_daily"
+                    }
+                  },
+                  "Property": "AX NDWI 7-day average"
+                }
+              },
+              "queryRef": "climate_indicator_daily.AX NDWI 7-day average",
+              "nativeQueryRef": "AX NDWI 7-day average",
+              "displayName": "7-day average"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "climate_indicator_daily"
+                    }
+                  },
+                  "Property": "AX NDWI trend projection"
+                }
+              },
+              "queryRef": "climate_indicator_daily.AX NDWI trend projection",
+              "nativeQueryRef": "AX NDWI trend projection",
+              "displayName": "Trend / projection"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "climate_indicator_daily"
+                    }
+                  },
+                  "Property": "AX NDWI projection upper"
+                }
+              },
+              "queryRef": "climate_indicator_daily.AX NDWI projection upper",
+              "nativeQueryRef": "AX NDWI projection upper",
+              "displayName": "Upper 95%"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "climate_indicator_daily"
+                    }
+                  },
+                  "Property": "AX NDWI projection lower"
+                }
+              },
+              "queryRef": "climate_indicator_daily.AX NDWI projection lower",
+              "nativeQueryRef": "AX NDWI projection lower",
+              "displayName": "Lower 95%"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "ReportDate"
+                  }
+                },
+                "Property": "Date"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ]
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'NDWI (NDWI): observed, 7-day average and 30-day linear projection with approx. 95% band'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            },
+            "transparency": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

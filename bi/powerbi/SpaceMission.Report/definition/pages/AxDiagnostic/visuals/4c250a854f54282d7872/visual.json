@@ -1,0 +1,129 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "4c250a854f54282d7872",
+  "position": {
+    "x": 24.0,
+    "y": 234.0,
+    "width": 398.6666666666667,
+    "height": 340,
+    "z": 7,
+    "tabOrder": 7
+  },
+  "visual": {
+    "visualType": "scatterChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "ReportDate"
+                    }
+                  },
+                  "Property": "Date"
+                }
+              },
+              "queryRef": "ReportDate.Date",
+              "nativeQueryRef": "Date"
+            }
+          ]
+        },
+        "X": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "dust_event_daily"
+                    }
+                  },
+                  "Property": "AX Dust mean wind speed"
+                }
+              },
+              "queryRef": "dust_event_daily.AX Dust mean wind speed",
+              "nativeQueryRef": "AX Dust mean wind speed",
+              "displayName": "Wind speed"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "dust_event_daily"
+                    }
+                  },
+                  "Property": "KPI dust_event_daily - mean_aod"
+                }
+              },
+              "queryRef": "dust_event_daily.KPI dust_event_daily - mean_aod",
+              "nativeQueryRef": "KPI dust_event_daily - mean_aod",
+              "displayName": "Mean AOD"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Daily mean wind speed (X) vs mean AOD (Y)'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            },
+            "transparency": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

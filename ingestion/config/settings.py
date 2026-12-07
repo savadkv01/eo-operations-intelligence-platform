@@ -127,6 +127,7 @@ class ClimateSettings:
                     "AOI-IRAQ", "AOI-IRAN"),
             "ndvi": ("AOI-DXB",),
             "ndwi": ("AOI-DXB",),
+            "evi": (),
             "gfw": ("AOI-GULF", "AOI-COAST"),
         },
         "INDIA": {
@@ -136,6 +137,7 @@ class ClimateSettings:
             "aod": ("IN-THAR", "IN-GUJ-COAST", "IN-DEL-NCR", "IN-PB-HR", "IN-MUM"),
             "ndvi": ("IN-PB-HR",),
             "ndwi": ("IN-ASSAM",),
+            "evi": ("IN-PB-HR",),
             "gfw": ("IN-GUJ-COAST", "IN-MUM"),
         },
     })

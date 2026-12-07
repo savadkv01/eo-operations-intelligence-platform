@@ -4,7 +4,13 @@
 
 ## Executive Summary
 
-This extension adds **three new IN-scope atmospheric sources** plus a class of **derived climate indicators** that require **zero new connectors** (computed from data the platform already ingests). All IN-scope sources fit the existing tabular / statistical-API ingestion pattern (Strategy A) and respect the 16 GB RAM / Docker budget through mandatory AOI clipping. Two heavy source families (CAMS/ERA5 raw NetCDF, geostationary SEVIRI/Himawari) are **explicitly deferred** — see [`09-climate-mvp-and-deferred.md`](./09-climate-mvp-and-deferred.md).
+This extension proposes three atmospheric sources and derived climate indicators.
+The original assumption that every input is already ingested is incorrect for
+LST and SST. Their acquisition, quality controls, and independent climatology
+remain pending; see the [remediation plan](../17-data-gap-remediation-implementation-plan.md)
+and [live evidence](../../validation/2026-12-06-pre-ml-readiness.md).
+Two heavy source families (CAMS/ERA5 raw NetCDF, geostationary SEVIRI/Himawari)
+are deferred — see [`09-climate-mvp-and-deferred.md`](./09-climate-mvp-and-deferred.md).
 
 ## Inventory Summary
 
@@ -13,7 +19,7 @@ This extension adds **three new IN-scope atmospheric sources** plus a class of *
 | Air quality (ground) | OpenAQ v3 | REST API (tabular) | IN | Tier 1 |
 | Air quality / atmosphere (satellite) | Sentinel-5P / TROPOMI via Google Earth Engine | AOI `reduceRegion` stats | IN | Tier 1 |
 | Aerosol (satellite) | MODIS / VIIRS Aerosol Optical Depth (AOD) | Point / stats access | IN | Tier 1 |
-| Climate indicators | Derived from already-ingested sources | Compute-only (no ingest) | IN | Tier 1 (free) |
+| Climate indicators | Spectral observations; planned thermal sources | AOI statistics plus derivation | IN | Tier 1 (free) |
 | Reanalysis (raw grids) | CAMS / ERA5 NetCDF | Binary blob landing | **OUT — deferred** | — |
 | Geostationary | SEVIRI / Himawari full-disk | Heavy raster stream | **OUT — deferred** | — |
 
@@ -85,21 +91,24 @@ This extension adds **three new IN-scope atmospheric sources** plus a class of *
 | API Limitations | Google service-account auth (free, non-commercial); Earth Engine per-request compute + rate quotas; retrieval gaps under cloud |
 | Reliability Score | **Medium-High** (High signal for dust; QA flags needed to drop cloud-contaminated retrievals) |
 
-### S-104 · Derived Climate Indicators (No New Ingestion)
+### S-104 · Derived Climate Indicators
 
 | Attribute | Detail |
 | --- | --- |
-| Source Organization | Internal — computed from already-ingested Phase 5/8 sources |
+| Source Organization | Internal — computed from available and planned source observations |
 | Data Format | Derived tabular indicators (Silver/Gold) |
-| Access Method | **None** — compute-only over existing Bronze/Silver |
-| Inputs | MODIS/Landsat LST, Sentinel-2/MODIS NDVI, NOAA OISST SST, Global Forest Watch, Sentinel-2 NDWI |
+| Access Method | Existing spectral statistics; planned QA-controlled thermal acquisition and independent baselines |
+| Inputs | Planned MODIS LST and NOAA OISST SST; Sentinel-2 spectral indices and other candidate inputs |
 | Indicators | NDVI/EVI, LST + anomaly, SST + anomaly, NDWI/water availability, deforestation, desertification proxy, snow-cover proxy |
 | Granularity | Inherits source (per AOI, daily/8-day/monthly) |
 | Update Frequency | Inherits source cadence |
-| Historical Coverage | Inherits source (MODIS 2000→, Landsat 1984→, OISST 1981→) |
-| Data Volume | Zero new ingest; derived tables only |
-| API Limitations | None (no new connector) |
-| Reliability Score | **High** (bounded by the reliability of already-vetted sources) |
+| Historical Coverage | Source catalogue coverage does not establish ingested or QA-valid history |
+| Data Volume | AOI aggregates and multi-year baselines require additional ingestion |
+| API Limitations | GEE quotas and source QA/mask semantics apply |
+| Reliability Score | Not assessed for thermal outputs |
+
+The Landsat connector fetches STAC scene metadata only; it does not produce
+Landsat thermal observations.
 
 Full mapping and formulas: [`03-derived-indicators.md`](./03-derived-indicators.md).
 

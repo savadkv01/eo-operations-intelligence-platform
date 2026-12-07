@@ -23,6 +23,34 @@ x-defaults: &service-defaults
   logging: *default-logging
 
 services:
+  ml-pipeline:
+    <<: [*service-defaults, *resource-small]
+    restart: "no"
+    build:
+      context: ../..
+      dockerfile: ml/Dockerfile
+    image: space-platform/ml-pipeline:0.1.0
+    profiles: ["ai", "all"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+    command: ["--config", "ml/config/base.yaml"]
+    volumes:
+      - ../../ml/models:/app/ml/models
+      - ../../ml/data:/app/ml/data:ro
+    networks:
+      - ai-net
+      - data-net
+
   mlflow:
     <<: [*service-defaults, *resource-small]
     image: ghcr.io/mlflow/mlflow:v2.13.0

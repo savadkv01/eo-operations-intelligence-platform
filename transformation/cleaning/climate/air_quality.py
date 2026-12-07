@@ -104,12 +104,20 @@ def clean_air_quality(record: dict[str, Any]) -> CleanResult:
     value_std, quality_flag = standardize_pollutant_value(pollutant_code, value_raw, unit_raw)
     location_id = _location_id(record)
     sensor_id = _sensor_id(record)
+    monitor_value = record.get("is_monitor")
+    is_monitor = monitor_value if isinstance(monitor_value, bool) else None
+    provider = record.get("provider")
+    if isinstance(provider, dict):
+        provider = provider.get("name")
+    if not isinstance(provider, str):
+        provider = None
 
     out = {
         "air_quality_key": stable_key(location_id, sensor_id, pollutant_code, ts),
         "event_ts": ts,
         "stat_date": ts[:10],
         "location_id": str(location_id) if location_id is not None else None,
+        "sensor_id": str(sensor_id) if sensor_id is not None else None,
         "pollutant_code": pollutant_code,
         "value_std": value_std,
         "value_raw": value_raw,
@@ -123,6 +131,13 @@ def clean_air_quality(record: dict[str, Any]) -> CleanResult:
         "quality_flag": quality_flag,
         "qa_reason": None,
         "source": record.get("_source") or "OPENAQ",
+        "is_monitor": is_monitor,
+        "provider": provider,
+        "sensor_grade": (
+            "reference" if is_monitor is True
+            else "low_cost" if is_monitor is False
+            else None
+        ),
         "_ingest_id": record.get("_ingest_id"),
         "_batch_id": record.get("_batch_id"),
     }

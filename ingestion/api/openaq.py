@@ -161,6 +161,12 @@ class OpenAqConnector(ApiConnector):
                         enriched["station_name"] = _station.get("name")
                         enriched["is_monitor"] = _station.get("isMonitor")
                         enriched["provider"] = _station.get("provider")
+                        is_monitor = _station.get("isMonitor")
+                        enriched["sensor_grade"] = (
+                            "reference" if is_monitor is True
+                            else "low_cost" if is_monitor is False
+                            else None
+                        )
                         # Stamp request context so the Silver cleaner can key/tag by AOI.
                         enriched["aoi_id"] = aoi_id
                         enriched["bbox"] = aoi

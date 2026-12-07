@@ -1,0 +1,227 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "98531d2016b276f24f53",
+  "position": {
+    "x": 640.0,
+    "y": 590.0,
+    "width": 604.0,
+    "height": 330,
+    "z": 12,
+    "tabOrder": 12
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "dust_event_daily"
+                    }
+                  },
+                  "Property": "aoi_name"
+                }
+              },
+              "queryRef": "dust_event_daily.aoi_name",
+              "nativeQueryRef": "aoi_name",
+              "displayName": "AOI"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "dust_event_daily"
+                    }
+                  },
+                  "Property": "region"
+                }
+              },
+              "queryRef": "dust_event_daily.region",
+              "nativeQueryRef": "region",
+              "displayName": "Region"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "dust_event_daily"
+                    }
+                  },
+                  "Property": "AX AOD last observed date"
+                }
+              },
+              "queryRef": "dust_event_daily.AX AOD last observed date",
+              "nativeQueryRef": "AX AOD last observed date",
+              "displayName": "Last observed"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "dust_event_daily"
+                    }
+                  },
+                  "Property": "AX AOD latest z-score"
+                }
+              },
+              "queryRef": "dust_event_daily.AX AOD latest z-score",
+              "nativeQueryRef": "AX AOD latest z-score",
+              "displayName": "Latest z-score"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "dust_event_daily"
+                    }
+                  },
+                  "Property": "AX AOD last 30 days"
+                }
+              },
+              "queryRef": "dust_event_daily.AX AOD last 30 days",
+              "nativeQueryRef": "AX AOD last 30 days",
+              "displayName": "Last 30 days"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "dust_event_daily"
+                    }
+                  },
+                  "Property": "AX AOD change vs prior 30 days"
+                }
+              },
+              "queryRef": "dust_event_daily.AX AOD change vs prior 30 days",
+              "nativeQueryRef": "AX AOD change vs prior 30 days",
+              "displayName": "vs prior 30 days"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "dust_event_daily"
+                    }
+                  },
+                  "Property": "AX AOD slope per day"
+                }
+              },
+              "queryRef": "dust_event_daily.AX AOD slope per day",
+              "nativeQueryRef": "AX AOD slope per day",
+              "displayName": "Slope / day"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "dust_event_daily"
+                    }
+                  },
+                  "Property": "AX AOD trend R2"
+                }
+              },
+              "queryRef": "dust_event_daily.AX AOD trend R2",
+              "nativeQueryRef": "AX AOD trend R2",
+              "displayName": "R2"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "dust_event_daily"
+                    }
+                  },
+                  "Property": "AX AOD trend direction"
+                }
+              },
+              "queryRef": "dust_event_daily.AX AOD trend direction",
+              "nativeQueryRef": "AX AOD trend direction",
+              "displayName": "Trend"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "dust_event_daily"
+                    }
+                  },
+                  "Property": "AX AOD next 7 days"
+                }
+              },
+              "queryRef": "dust_event_daily.AX AOD next 7 days",
+              "nativeQueryRef": "AX AOD next 7 days",
+              "displayName": "Projected +7d"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'AOD outlook and anomaly watchlist by AOI (|z| >= 2 = anomaly)'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            },
+            "transparency": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

@@ -37,6 +37,7 @@ select
         else 'flat'
     end                                                   as ndvi_trend_dir,
     v.valid_pixel_fraction,
+    v.evi_valid_pixel_fraction,
     v.ndvi_health_band,
     case v.ndvi_health_band
         when 0 then 'Bare / water'

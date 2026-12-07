@@ -1,0 +1,141 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "da7b53a73c4dc0cfafab",
+  "position": {
+    "x": 845.3333333333334,
+    "y": 876.0,
+    "width": 398.6666666666667,
+    "height": 300,
+    "z": 17,
+    "tabOrder": 17
+  },
+  "visual": {
+    "visualType": "pivotTable",
+    "query": {
+      "queryState": {
+        "Rows": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "PipelineRun"
+                    }
+                  },
+                  "Property": "stage"
+                }
+              },
+              "queryRef": "PipelineRun.stage",
+              "nativeQueryRef": "stage",
+              "displayName": "Stage"
+            }
+          ]
+        },
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "PipelineRun"
+                    }
+                  },
+                  "Property": "AX Pipeline runs"
+                }
+              },
+              "queryRef": "PipelineRun.AX Pipeline runs",
+              "nativeQueryRef": "AX Pipeline runs",
+              "displayName": "Runs"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "PipelineRun"
+                    }
+                  },
+                  "Property": "AX Pipeline run success rate"
+                }
+              },
+              "queryRef": "PipelineRun.AX Pipeline run success rate",
+              "nativeQueryRef": "AX Pipeline run success rate",
+              "displayName": "Success rate"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "PipelineRun"
+                    }
+                  },
+                  "Property": "AX Avg pipeline duration min"
+                }
+              },
+              "queryRef": "PipelineRun.AX Avg pipeline duration min",
+              "nativeQueryRef": "AX Avg pipeline duration min",
+              "displayName": "Avg min"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Stage runs (headers)'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            },
+            "transparency": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

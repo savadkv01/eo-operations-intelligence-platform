@@ -20,6 +20,10 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+import powerbi_analytics as analytics  # noqa: E402
+
 SCHEMA = "https://developer.microsoft.com/json-schemas/fabric/"
 REPORT = "SpaceMission.Report"
 MODEL = "SpaceMission.SemanticModel"
@@ -156,6 +160,9 @@ def write_csv(path: Path, columns: list[str], rows: list[tuple[Any, ...]]) -> No
                 if isinstance(value, int) and not isinstance(value, bool):
                     if not -(2**63) <= value < 2**63:
                         raise OverflowError(f"Power BI Int64 overflow in {path.name}")
+                if isinstance(value, datetime) and value.tzinfo is not None:
+                    # Power Query `type datetime` rejects offsets; the report is UTC throughout.
+                    value = value.astimezone(timezone.utc).replace(tzinfo=None)
                 if isinstance(value, (date, datetime)):
                     value = value.isoformat()
                 values.append(NULL if value is None else value)
@@ -185,8 +192,33 @@ def configure_minio(connection: duckdb.DuckDBPyConnection, env_file: Path, endpo
         connection.execute(f"SET {name} = ?", [value])
 
 
+def extract_operations(
+    container: str, output: Path, columns: dict[str, list[tuple[str, str]]],
+    status: list[dict[str, Any]], dates: set[date],
+) -> None:
+    """Export watermark and run-log snapshots from the platform metadata schema."""
+    for table in analytics.OPS_TABLES:
+        rows = analytics.fetch_ops_table(table, container)
+        names = [name for name, _ in table.columns]
+        write_csv(output / f"{table.name}.csv", names, [tuple(row) for row in rows])
+        columns[table.name] = table.columns
+        present_dates = []
+        if table.date_column:
+            index = names.index(table.date_column)
+            present_dates = sorted(date.fromisoformat(row[index]) for row in rows if row[index])
+            dates.update(present_dates)
+        status.append({
+            "dataset": table.name, "rows": len(rows), "state": "EMPTY SOURCE" if not rows else "AVAILABLE",
+            "min_date": str(present_dates[0]) if present_dates else None,
+            "max_date": str(present_dates[-1]) if present_dates else None,
+            "source": table.source, "sql_sha256": hashlib.sha256(table.sql.encode()).hexdigest(),
+        })
+        print(f"{table.name}: {len(rows)} rows" + (" (EMPTY SOURCE)" if not rows else ""))
+
+
 def extract(
-    source: dict[str, dict[str, Any]], database: Path, output: Path, env_file: Path, endpoint: str
+    source: dict[str, dict[str, Any]], database: Path, output: Path, env_file: Path, endpoint: str,
+    operations_container: str | None = None,
 ) -> tuple[dict[str, list[tuple[str, str]]], list[dict[str, Any]]]:
     if not database.is_file():
         raise FileNotFoundError(f"Build the serving DuckDB before exporting: {database}")
@@ -225,7 +257,11 @@ def extract(
                 "sql_sha256": hashlib.sha256(dataset["sql"].encode()).hexdigest(),
             })
             print(f"{name}: {len(rows)} rows" + (" (EMPTY SOURCE)" if not rows else ""))
-    dates.add(datetime.now(timezone.utc).date())
+    if operations_container:
+        extract_operations(operations_container, output, columns, status, dates)
+    today = datetime.now(timezone.utc).date()
+    # The date table extends past today so projection measures have future dates to plot.
+    dates.update({today, today + timedelta(days=analytics.FORECAST_HORIZON_DAYS)})
     first, last = min(dates), max(dates)
     day_rows = []
     current = first
@@ -314,6 +350,7 @@ def make_model(
                     "crossFilteringBehavior": "oneDirection",
                 })
         tables.append(table)
+    add_analytics_model(tables, relationships)
     model = {
         "name": "SpaceMission", "compatibilityLevel": 1600,
         "model": {
@@ -330,6 +367,31 @@ def make_model(
         },
     }
     return model, measure_names
+
+
+def add_analytics_model(tables: list[dict[str, Any]], relationships: list[dict[str, Any]]) -> None:
+    """Attach AX measures and operational date relationships to the generated model."""
+    by_name = {table["name"]: table for table in tables}
+    for ops in analytics.OPS_TABLES:
+        if ops.name in by_name and ops.date_column:
+            relationships.append({
+                "name": identifier(ops.name + "_date"), "fromTable": ops.name, "fromColumn": ops.date_column,
+                "toTable": "ReportDate", "toColumn": "Date", "fromCardinality": "many", "toCardinality": "one",
+                "crossFilteringBehavior": "oneDirection",
+            })
+    for measure in analytics.measures(set(by_name)):
+        by_name[measure.table].setdefault("measures", []).append({
+            "name": measure.name, "expression": measure.expression,
+            "description": measure.description + " Analytics extension; not a Superset-certified KPI.",
+            **({} if measure.format == "General" else {"formatString": measure.format}),
+            "annotations": [{"name": "AnalyticsExtension", "value": "true"}],
+        })
+    defined = {measure["name"] for table in tables for measure in table.get("measures", [])}
+    for table in tables:
+        for measure in table.get("measures", []):
+            missing = set(re.findall(r"\[((?:KPI|AX) [^\]]+)\]", measure["expression"])) - defined
+            if missing:
+                raise ValueError(f"{measure['name']} references undefined measures: {sorted(missing)}")
 
 
 def field(table: str, property_name: str, measure: bool = False) -> dict[str, Any]:
@@ -481,8 +543,88 @@ def page_rows(position: dict[str, Any], node_id: str) -> list[list[dict[str, Any
     return result
 
 
+def textbox(name: str, title: str, narrative: str, x: float, y: float, width: float, height: float) -> dict[str, Any]:
+    return {
+        "$schema": schema("item/report/definition/visualContainer/2.1.0"),
+        "name": name, "position": {"x": x, "y": y, "width": width, "height": height, "z": 0, "tabOrder": 0},
+        "visual": {
+            "visualType": "textbox",
+            "objects": {"general": [{"properties": {"paragraphs": [
+                {"textRuns": [{"value": title, "textStyle": {"fontWeight": "bold", "fontSize": "14pt"}}]},
+                {"textRuns": [{"value": narrative, "textStyle": {"fontSize": "9pt"}}]},
+            ]}}]},
+            "drillFilterOtherVisuals": True,
+        },
+    }
+
+
+def render_analytics_pages(definition: Path, model: dict[str, Any]) -> list[str]:
+    """Render analytics pages whose tables exist in the model; fail on unresolved fields."""
+    tables = {table["name"]: table for table in model["model"]["tables"]}
+    columns = {name: {column["name"] for column in table["columns"]} for name, table in tables.items()}
+    measures = {name: {measure["name"] for measure in table.get("measures", [])} for name, table in tables.items()}
+
+    def project(item: analytics.Field) -> dict[str, Any]:
+        if item.name not in (measures if item.measure else columns).get(item.table, set()):
+            raise ValueError(f"Analytics page references unknown field {item.table}.{item.name}")
+        return projection(item.table, item.name, item.measure, item.label)
+
+    rendered = []
+    for page in analytics.pages():
+        missing = page.tables() - set(tables)
+        if missing:
+            print(f"Skipping analytics page '{page.title}': missing tables {sorted(missing)}", file=sys.stderr)
+            continue
+        folder = definition / "pages" / page.name
+        slicer_width = 220
+        header_width = 1232 - len(page.slicers) * (slicer_width + 12)
+        write_json(folder / "visuals" / "Header" / "visual.json",
+                   textbox("Header", page.title, page.narrative, 24, 12, header_width, 84))
+        x = 24 + header_width + 12
+        for index, item in enumerate(page.slicers):
+            name = identifier(page.name + "_slicer_" + item.table + item.name)
+            write_json(folder / "visuals" / name / "visual.json", visual(
+                name, "slicer", item.label or item.name, {"Values": [project(item)]},
+                x, 12, slicer_width, 84, index + 1,
+            ))
+            x += slicer_width + 12
+        y, z = 108.0, len(page.slicers) + 1
+        for height, row in page.rows:
+            total = sum(item.width for item in row)
+            x = 24.0
+            for position, item in enumerate(row):
+                width = 1232 * item.width / total - 12
+                name = identifier(f"{page.name}_{y}_{position}_{item.title}")
+                roles = {role: [project(value) for value in values] for role, values in item.roles.items()}
+                result = visual(name, item.kind, item.title, roles, x, y, width, height, z)
+                if item.sort:
+                    sort_field, direction = item.sort
+                    result["visual"]["query"]["sortDefinition"] = {
+                        "sort": [{"field": field(sort_field.table, sort_field.name, sort_field.measure),
+                                  "direction": direction}],
+                    }
+                if item.filters:
+                    filters = []
+                    for index, (kind, table, column, values) in enumerate(item.filters):
+                        project(analytics.C(table, column))
+                        config = analytics.visual_filter(kind, table, column, values)
+                        filters.append({"name": identifier(f"{name}_filter_{index}"), **config})
+                    result["filterConfig"] = {"filters": filters}
+                write_json(folder / "visuals" / name / "visual.json", result)
+                x += width + 12
+                z += 1
+            y += height + 16
+        write_json(folder / "page.json", {
+            "$schema": schema("item/report/definition/page/2.0.0"), "name": page.name,
+            "displayName": page.title, "displayOption": "FitToWidth", "width": 1280, "height": max(720, y + 12),
+        })
+        rendered.append(page.name)
+    return rendered
+
+
 def make_report(
-    source: dict[str, dict[str, Any]], measures: dict[tuple[str, str], str], destination: Path
+    source: dict[str, dict[str, Any]], measures: dict[tuple[str, str], str], destination: Path,
+    model: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     definition = destination / REPORT / "definition"
     write_json(destination / "SpaceMission.pbip", {
@@ -577,6 +719,8 @@ def make_report(
                 y += row_height + 16
             page["height"] = max(720, y + 12)
             write_json(folder / "page.json", page)
+    if model is not None:
+        order.extend(render_analytics_pages(definition, model))
     status_page = "DataStatus"
     order.append(status_page)
     folder = definition / "pages" / status_page
@@ -597,20 +741,28 @@ def make_report(
     return coverage
 
 
-def prune_obsolete_pages(report_pages: Path) -> None:
+def prune_obsolete_pages(report_pages: Path, published: set[Path] | None = None) -> None:
     page_order = json.loads((report_pages / "pages.json").read_text(encoding="utf-8"))["pageOrder"]
     active_pages = set(page_order)
     for path in report_pages.iterdir():
         if path.is_dir() and path.name not in active_pages:
             shutil.rmtree(path)
+        elif path.is_dir() and published is not None and (path / "visuals").is_dir():
+            # Visual folder names are content hashes, so edited visuals leave stale folders behind.
+            for visual_dir in (path / "visuals").iterdir():
+                if visual_dir.is_dir() and visual_dir / "visual.json" not in published:
+                    shutil.rmtree(visual_dir)
 
 
-def build(database: Path, output: Path, env_file: Path, endpoint: str, refresh_only: bool = False) -> None:
+def build(
+    database: Path, output: Path, env_file: Path, endpoint: str, refresh_only: bool = False,
+    operations_container: str | None = None,
+) -> None:
     source = assets()
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="powerbi-export-", dir=output) as temporary:
         staging = Path(temporary)
-        columns, status = extract(source, database, staging / "data", env_file, endpoint)
+        columns, status = extract(source, database, staging / "data", env_file, endpoint, operations_container)
         if refresh_only:
             original_sources = json.loads((output / "source-manifest.json").read_text(encoding="utf-8"))
             if original_sources != source_hashes(source):
@@ -629,17 +781,19 @@ def build(database: Path, output: Path, env_file: Path, endpoint: str, refresh_o
             })
             write_json(staging / MODEL / "model.bim", model)
             write_json(staging / "source-manifest.json", source_hashes(source))
-            coverage = make_report(source, measures, staging)
+            coverage = make_report(source, measures, staging, model)
             if {item["chart_uuid"] for item in coverage} != set(source["charts"]):
                 raise ValueError("Some source charts are not represented in the report")
         # Publish only after every dataset/query and every translation succeeds.
+        published = set()
         for path in staging.rglob("*"):
             if path.is_file():
                 target = output / path.relative_to(staging)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(path, target)
+                published.add(target)
         if not refresh_only:
-            prune_obsolete_pages(output / REPORT / "definition" / "pages")
+            prune_obsolete_pages(output / REPORT / "definition" / "pages", published)
     empty = [item["dataset"] for item in status if item["state"] == "EMPTY SOURCE"]
     if empty:
         print("WARNING: empty source datasets: " + ", ".join(empty), file=sys.stderr)
@@ -653,8 +807,13 @@ def main() -> None:
     parser.add_argument("--env-file", type=Path, default=ROOT / "infrastructure" / "env" / ".env")
     parser.add_argument("--minio-endpoint", default="localhost:9000")
     parser.add_argument("--refresh-only", action="store_true", help="Update CSV snapshots without overwriting Desktop edits")
+    parser.add_argument("--postgres-container", default="space-platform-postgres-1",
+                        help="Platform Postgres container used to export watermarks and run logs")
+    parser.add_argument("--skip-operations", action="store_true",
+                        help="Do not export watermarks/run logs; operations pages are omitted on rebuild")
     args = parser.parse_args()
-    build(args.database.resolve(), args.output.resolve(), args.env_file.resolve(), args.minio_endpoint, args.refresh_only)
+    build(args.database.resolve(), args.output.resolve(), args.env_file.resolve(), args.minio_endpoint,
+          args.refresh_only, None if args.skip_operations else args.postgres_container)
 
 
 if __name__ == "__main__":

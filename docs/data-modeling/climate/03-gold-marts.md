@@ -69,9 +69,11 @@ Define business-ready, dashboard-shaped Gold marts for climate, dust, and air-qu
 
 ## `fact_climate_indicator_daily`
 
-- **Grain:** 1 row per AOI per day (indicators forward-filled to daily from native cadence).
+- **Grain:** 1 row per AOI per observed day; missing acquisitions are not forward-filled.
 - **Dimensions:** `dim_aoi`, `dim_date`, `dim_climate_indicator`.
-- **Source lineage:** derived from **already-ingested** sources (Phase 5b [`03-derived-indicators.md`](../../source-data-analysis/climate/03-derived-indicators.md)) — MODIS/Landsat LST, NOAA OISST SST, Sentinel-2 NDWI, Global Forest Watch. **Zero new connectors.**
+- **Source lineage:** currently available spectral indices and planned thermal
+  inputs; Landsat ingestion is scene metadata only. LST/SST and independent
+  baselines are not yet integrated. See the [remediation plan](../../source-data-analysis/17-data-gap-remediation-implementation-plan.md).
 
 | Measure | Type | Definition |
 | --- | --- | --- |

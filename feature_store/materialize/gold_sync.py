@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pyarrow.dataset as ds
 import pyarrow.fs as pafs
@@ -29,6 +30,56 @@ class GoldSyncResult:
     status: str
     rows_written: int
     detail: str
+    sync_id: str | None = None
+    serving_run_id: str | None = None
+    lineage_status: str = "unknown"
+    observed_candidate_run_id: str | None = None
+    observed_build_status: str | None = None
+
+
+def _record_lineage(
+    connection: Any, *, event_id: str, operation: str, view: str,
+    source: str, status: str, rows: int, detail: str,
+    observed_candidate_run_id: str | None = None,
+    observed_build_status: str | None = None,
+) -> None:
+    # Neither a legacy manifest nor a dbt invocation certifies immutable Gold
+    # inputs or excludes out-of-band writes to the serving database.
+    connection.execute(
+        """
+        INSERT INTO feast.feature_lineage_event
+          (event_id, operation, view_name, source, status, rows_count,
+           serving_run_id, lineage_status, observed_candidate_run_id,
+           observed_build_status, detail)
+        VALUES (%s, %s, %s, %s, %s, %s, NULL, 'unknown', %s, %s, %s)
+        ON CONFLICT (event_id) DO UPDATE SET
+          recorded_at = now(), status = EXCLUDED.status,
+          rows_count = EXCLUDED.rows_count, detail = EXCLUDED.detail,
+          observed_candidate_run_id = EXCLUDED.observed_candidate_run_id,
+          observed_build_status = EXCLUDED.observed_build_status
+        """,
+        (event_id, operation, view, source, status, rows,
+         observed_candidate_run_id, observed_build_status, detail),
+    )
+
+
+def _record_sync_result(
+    view: str, result: GoldSyncResult, *, event_id: str | None = None,
+) -> GoldSyncResult:
+    result = GoldSyncResult(
+        result.source, result.status, result.rows_written, result.detail,
+        sync_id=event_id or uuid4().hex, observed_candidate_run_id=result.observed_candidate_run_id,
+        observed_build_status=result.observed_build_status,
+    )
+    with connect() as connection:
+        _record_lineage(
+            connection, event_id=result.sync_id, operation="sync", view=view,
+            source=result.source, status=result.status, rows=result.rows_written,
+            detail=result.detail,
+            observed_candidate_run_id=result.observed_candidate_run_id,
+            observed_build_status=result.observed_build_status,
+        )
+    return result
 
 
 def _scene_files(filesystem: pafs.FileSystem) -> list[pafs.FileInfo]:
@@ -45,7 +96,7 @@ def _scene_files(filesystem: pafs.FileSystem) -> list[pafs.FileInfo]:
     ]
 
 
-def sync_scene_catalog() -> GoldSyncResult:
+def sync_scene_catalog(*, sync_id: str | None = None) -> GoldSyncResult:
     filesystem = pafs.S3FileSystem(
         access_key=os.environ["MINIO_ROOT_USER"],
         secret_key=os.environ["MINIO_ROOT_PASSWORD"],
@@ -102,6 +153,13 @@ def sync_scene_catalog() -> GoldSyncResult:
             )
         )
 
+    result = GoldSyncResult(
+        source="gold/fact_scene_catalog",
+        status="restricted",
+        rows_written=len(rows),
+        detail="Catalog metadata only; no image-pixel or derived-index claims are enabled.",
+        sync_id=sync_id,
+    )
     with connect() as connection:
         with connection.cursor() as cursor:
             cursor.executemany(
@@ -123,12 +181,11 @@ def sync_scene_catalog() -> GoldSyncResult:
                 """,
                 rows,
             )
-    return GoldSyncResult(
-        source="gold/fact_scene_catalog",
-        status="restricted",
-        rows_written=len(rows),
-        detail="Catalog metadata only; no image-pixel or derived-index claims are enabled.",
-    )
+        if sync_id is not None:
+            _record_lineage(connection, event_id=sync_id, operation="sync",
+                            view="scene_catalog_metadata", source=result.source,
+                            status=result.status, rows=result.rows_written, detail=result.detail)
+    return result
 
 
 # --- Phase 13b climate / EO-context views ------------------------------------
@@ -382,8 +439,14 @@ def _record_quality(
     rows_written: int,
     assessment: QualityAssessment,
     drift: dict[str, Any],
+    *,
+    connection: Any = None,
 ) -> None:
-    with connect() as connection:
+    if connection is None:
+        with connect() as connection:
+            _record_quality(view, sync_status, rows_written, assessment, drift,
+                            connection=connection)
+    else:
         connection.execute(
             """
             INSERT INTO feast.feature_quality_report (
@@ -407,6 +470,10 @@ def _sync_climate_view(
     spec: ClimateViewSpec,
     serving_rows: list[dict[str, Any]],
     database_path: Path,
+    *,
+    sync_id: str | None = None,
+    observed_candidate_run_id: str | None = None,
+    observed_build_status: str | None = None,
 ) -> GoldSyncResult:
     readiness_status = FEATURE_READINESS[spec.view].status
     rows = prepare_climate_rows(spec, serving_rows)
@@ -416,6 +483,8 @@ def _sync_climate_view(
             status="no_data",
             rows_written=0,
             detail="No in-scope rows in the Phase 11 serving product.",
+            observed_candidate_run_id=observed_candidate_run_id,
+            observed_build_status=observed_build_status,
         )
     assessment = assess_climate_quality(spec.view, rows)
     drift = {
@@ -429,6 +498,8 @@ def _sync_climate_view(
             status="quality_failed",
             rows_written=0,
             detail="; ".join(assessment.errors[:10]),
+            observed_candidate_run_id=observed_candidate_run_id,
+            observed_build_status=observed_build_status,
         )
 
     source_published_at = datetime.fromtimestamp(
@@ -463,6 +534,19 @@ def _sync_climate_view(
     # Full refresh of the serving-derived rows: the serving product is the system
     # of record, and a changed availability lag moves event_timestamp (part of
     # the key), so an upsert would leave the old-timestamp rows behind.
+    warnings = f" Warnings: {'; '.join(assessment.warnings[:5])}" if assessment.warnings else ""
+    result = GoldSyncResult(
+        source=f"{spec.product}->{spec.view}",
+        status=readiness_status,
+        rows_written=len(values),
+        detail=(
+            f"Synchronized from the Phase 11 serving product; readiness {readiness_status}."
+            + warnings
+        ),
+        sync_id=sync_id,
+        observed_candidate_run_id=observed_candidate_run_id,
+        observed_build_status=observed_build_status,
+    )
     with connect() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -473,25 +557,51 @@ def _sync_climate_view(
                 f"INSERT INTO feast.{spec.table} ({', '.join(columns)}) VALUES ({placeholders})",
                 values,
             )
-    _record_quality(spec.view, readiness_status, len(values), assessment, drift)
-    warnings = f" Warnings: {'; '.join(assessment.warnings[:5])}" if assessment.warnings else ""
-    return GoldSyncResult(
-        source=f"{spec.product}->{spec.view}",
-        status=readiness_status,
-        rows_written=len(values),
-        detail=(
-            f"Synchronized from the Phase 11 serving product; readiness {readiness_status}."
-            + warnings
-        ),
-    )
+        _record_quality(spec.view, readiness_status, len(values), assessment, drift,
+                        connection=connection)
+        if sync_id is not None:
+            _record_lineage(connection, event_id=sync_id, operation="sync", view=spec.view,
+                            source=result.source, status=result.status, rows=result.rows_written,
+                            detail=result.detail,
+                            observed_candidate_run_id=observed_candidate_run_id,
+                            observed_build_status=observed_build_status)
+    return result
 
 
-def _read_serving_tables(database_path: Path) -> dict[str, list[dict[str, Any]] | None]:
+def _read_serving_tables(
+    database_path: Path,
+) -> tuple[dict[str, list[dict[str, Any]] | None], str | None, str | None]:
     import duckdb
 
     database = duckdb.connect(str(database_path), read_only=True)
     try:
+        database.execute("BEGIN TRANSACTION")
         catalog = database.execute("SELECT current_database()").fetchone()[0]
+        metadata_tables = {
+            row[0] for row in database.execute(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'"
+            ).fetchall()
+        }
+        candidate, build_status = None, None
+        if {"_build_lineage", "_build_manifest"} <= metadata_tables:
+            latest = database.execute(
+                """SELECT run_id, status, started_at FROM main._build_lineage
+                   ORDER BY started_at DESC NULLS FIRST LIMIT 2"""
+            ).fetchall()
+            if latest and (
+                latest[0][2] is None or
+                (len(latest) > 1 and latest[0][2] == latest[1][2])
+            ):
+                build_status = "ambiguous"
+            elif latest:
+                run_id, build_status, _ = latest[0]
+                if build_status == "complete" and run_id:
+                    found = database.execute(
+                        "SELECT 1 FROM main._build_manifest WHERE run_id = ? LIMIT 1",
+                        [run_id],
+                    ).fetchone()
+                    if found:
+                        candidate = run_id
         available = {
             row[0]
             for row in database.execute(
@@ -506,7 +616,7 @@ def _read_serving_tables(database_path: Path) -> dict[str, list[dict[str, Any]] 
             cursor = database.execute(f'SELECT * FROM "{catalog}".serving."{product}"')
             names = [column[0] for column in cursor.description]
             tables[product] = [dict(zip(names, values, strict=True)) for values in cursor.fetchall()]
-        return tables
+        return tables, candidate, build_status
     finally:
         database.close()
 
@@ -515,35 +625,79 @@ def sync_climate_serving_products() -> list[GoldSyncResult]:
     database_path = _serving_db_path()
     if not database_path.is_file():
         return [
-            GoldSyncResult(
+            _record_sync_result(spec.view, GoldSyncResult(
                 source=f"{spec.product}->{spec.view}",
                 status="blocked",
                 rows_written=0,
                 detail=f"Serving DuckDB product file is unavailable: {database_path}",
-            )
+            ))
             for spec in CLIMATE_VIEW_SPECS
         ]
-    tables = _read_serving_tables(database_path)
+    try:
+        tables, candidate, build_status = _read_serving_tables(database_path)
+    except Exception as exc:
+        for spec in CLIMATE_VIEW_SPECS:
+            _record_sync_result(spec.view, GoldSyncResult(
+                source=f"{spec.product}->{spec.view}", status="failed", rows_written=0,
+                detail=f"Could not read serving products: {type(exc).__name__}",
+            ))
+        raise
     results = []
     for spec in CLIMATE_VIEW_SPECS:
         serving_rows = tables.get(spec.product)
         if serving_rows is None:
-            results.append(GoldSyncResult(
+            results.append(_record_sync_result(spec.view, GoldSyncResult(
                 source=f"{spec.product}->{spec.view}",
                 status="no_data",
                 rows_written=0,
                 detail="The Phase 11 serving product table is not present.",
-            ))
+                observed_candidate_run_id=candidate, observed_build_status=build_status,
+            )))
             continue
-        results.append(_sync_climate_view(spec, serving_rows, database_path))
+        sync_id = uuid4().hex
+        _record_sync_result(spec.view, GoldSyncResult(
+            source=f"{spec.product}->{spec.view}", status="started", rows_written=0,
+            detail="Sync started; completion is not yet known.",
+            observed_candidate_run_id=candidate, observed_build_status=build_status,
+        ), event_id=sync_id)
+        try:
+            result = _sync_climate_view(
+                spec, serving_rows, database_path, sync_id=sync_id,
+                observed_candidate_run_id=candidate, observed_build_status=build_status,
+            )
+        except Exception as exc:
+            _record_sync_result(spec.view, GoldSyncResult(
+                source=f"{spec.product}->{spec.view}", status="failed", rows_written=0,
+                detail=f"Sync failed: {type(exc).__name__}",
+                observed_candidate_run_id=candidate, observed_build_status=build_status,
+            ), event_id=sync_id)
+            raise
+        if result.sync_id is None:
+            result = _record_sync_result(spec.view, result, event_id=sync_id)
+        results.append(result)
     return results
 
 
 def sync_enabled_gold_sources() -> list[dict[str, object]]:
+    scene_id = uuid4().hex
+    _record_sync_result("scene_catalog_metadata", GoldSyncResult(
+        source="gold/fact_scene_catalog", status="started", rows_written=0,
+        detail="Sync started; completion is not yet known.",
+    ), event_id=scene_id)
+    try:
+        scene = sync_scene_catalog(sync_id=scene_id)
+    except Exception as exc:
+        _record_sync_result("scene_catalog_metadata", GoldSyncResult(
+            source="gold/fact_scene_catalog", status="failed", rows_written=0,
+            detail=f"Sync failed: {type(exc).__name__}",
+        ), event_id=scene_id)
+        raise
+    if scene.sync_id is None:
+        scene = _record_sync_result("scene_catalog_metadata", scene, event_id=scene_id)
     return [
         asdict(result)
         for result in [
-            sync_scene_catalog(),
+            scene,
             *sync_climate_serving_products(),
         ]
     ]

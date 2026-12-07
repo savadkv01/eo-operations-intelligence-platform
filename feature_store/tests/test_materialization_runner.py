@@ -37,6 +37,7 @@ def test_incremental_refresh_materializes_latest_climate_state_outside_cursor(
         ),
     )
     monkeypatch.setenv("FEATURE_STORE_ALLOW_RESTRICTED", "true")
+    monkeypatch.setattr(runner, "_record_result", lambda result, **kwargs: result)
 
     result = runner.materialize_eligible(
         store,

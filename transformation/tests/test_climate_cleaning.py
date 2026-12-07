@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import pytest
+
 from transformation.batch.climate_bronze_to_silver import (
     silver_aerosol,
     silver_air_quality,
     silver_atmos_column,
+    silver_surface_obs,
     silver_wind,
 )
 from transformation.cleaning.climate.units import (
@@ -19,6 +22,55 @@ _DXB_AOI = {
     "polygons": [[[[54.9, 24.8], [55.6, 24.8], [55.6, 25.4],
                    [54.9, 25.4], [54.9, 24.8]]]],
 }
+
+
+def test_surface_obs_deduplicates_and_preserves_missing_weather():
+    base = {
+        "station": "OMDB", "valid": "2026-11-01 01:30", "aoi_id": "AOI-DXB",
+        "wxcodes": "-DU HZ", "vsby": "2.5", "metar": "raw",
+        "_ingest_ts": "2026-11-02T00:00:00Z",
+    }
+    newer = {**base, "wxcodes": "M", "_ingest_ts": "2026-11-03T00:00:00Z"}
+    result = silver_surface_obs([newer, base])
+    assert len(result.rows) == 1
+    row = result.rows[0]
+    assert row["event_ts"] == "2026-11-01T01:30:00+00:00"
+    assert row["visibility_km"] == 2.5 * 1.609344
+    assert row["dust_codes"] is None
+    assert row["quality_flag"] == "incomplete"
+    assert row["metar_raw"] == "raw"
+
+
+def test_surface_obs_quarantines_invalid_visibility_and_retains_unassigned():
+    base = {"station": "OMDB", "valid": "2026-11-01 01:30", "wxcodes": "DU"}
+    result = silver_surface_obs([
+        {**base, "vsby": "nan"},
+        {**base, "vsby": "-1"},
+        {**base, "vsby": "M"},
+    ])
+    assert len(result.quarantine) == 2
+    assert result.rows[0]["visibility_km"] is None
+    assert result.rows[0]["aoi_id"] is None
+    assert result.rows[0]["quality_flag"] == "incomplete"
+
+
+def test_surface_obs_feeds_experimental_positive_observation():
+    from transformation.batch.climate_silver_to_gold import gold_dust_observation_daily
+
+    observations = silver_surface_obs([{
+        "station": "OMDB", "valid": "2026-11-01 01:30", "aoi_id": "AOI-DXB",
+        "wxcodes": "-DU", "vsby": "2.5", "metar": "raw",
+    }])
+    assert observations.rows[0]["dust_codes"] == ["DU"]
+    assert gold_dust_observation_daily(observations.rows)[0]["dust_observed"] is True
+
+
+def test_surface_obs_rejects_conflicting_aoi_assignments():
+    base = {"station": "OMDB", "valid": "2026-11-01 01:30", "wxcodes": "DU", "vsby": "2"}
+    with pytest.raises(ValueError, match="conflicting aoi_id"):
+        silver_surface_obs([
+            {**base, "aoi_id": "AOI-DXB"}, base, {**base, "aoi_id": "AOI-OTHER"},
+        ])
 
 
 def _aq(param, value, unit, ts, lat=25.1, lon=55.2, loc=123):
@@ -90,6 +142,21 @@ def test_silver_air_quality_conforms_and_keys():
     assert r["stat_date"] == "2024-06-01"
     assert r["aoi_id"] == "AOI-DXB"  # point-in-polygon tag
     assert r["quality_flag"] == "valid"
+
+
+def test_silver_air_quality_keeps_unknown_grade_and_provider_name():
+    base = _aq("pm25", 40.0, "µg/m³", "2024-06-01T00:00:00Z")
+    records = [
+        {**base, "is_monitor": True, "provider": {"name": "CPCB"}, "locationId": 1},
+        {**base, "is_monitor": False, "locationId": 2},
+        {**base, "locationId": 3},
+    ]
+    rows = {r["location_id"]: r for r in silver_air_quality(records).rows}
+    assert (rows["1"]["is_monitor"], rows["1"]["sensor_grade"], rows["1"]["provider"]) == (
+        True, "reference", "CPCB"
+    )
+    assert (rows["2"]["is_monitor"], rows["2"]["sensor_grade"]) == (False, "low_cost")
+    assert (rows["3"]["is_monitor"], rows["3"]["sensor_grade"]) == (None, None)
 
 
 def test_silver_air_quality_rejects_unknown_pollutant():

@@ -30,6 +30,8 @@ Docs: https://developers.google.com/earth-engine/datasets/catalog/COPERNICUS_S5P
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+import random
+import time
 from typing import Any, Callable
 
 from ingestion.api.base import ApiConnector
@@ -127,11 +129,48 @@ class EarthEngineStatsConnector(ApiConnector):
         ee = self._ee_client()
         if self._service_account and self._key_file:
             creds = ee.ServiceAccountCredentials(self._service_account, self._key_file)
-            ee.Initialize(creds, project=self._project or None)
+            self._retry_gee_call(ee.Initialize, creds, project=self._project or None)
         else:
             # Fall back to application-default / cached interactive credentials.
-            ee.Initialize(project=self._project or None)
+            self._retry_gee_call(ee.Initialize, project=self._project or None)
         self._initialized = True
+
+    @staticmethod
+    def _is_auth_error(exc: BaseException) -> bool:
+        message = str(exc).lower()
+        return any(token in message for token in (
+            "authentication",
+            "permission denied",
+            "unauthorized",
+            "invalid credentials",
+            "invalid_grant",
+        ))
+
+    @staticmethod
+    def _is_transient_error(exc: BaseException) -> bool:
+        message = str(exc).lower()
+        if "429" in message or "rate limit" in message or "quota" in message:
+            return True
+        if "temporar" in message or "timeout" in message or "connection" in message:
+            return True
+        if "500" in message or "502" in message or "503" in message or "504" in message:
+            return True
+        name = exc.__class__.__name__.lower()
+        return name in {"timeout", "timeouterror", "connectionerror", "eexception"}
+
+    def _retry_gee_call(self, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+        """Bounded exponential backoff for GEE initialization and getInfo calls."""
+        for attempt in range(4):
+            try:
+                return fn(*args, **kwargs)
+            except Exception as exc:
+                if self._is_auth_error(exc) or not self._is_transient_error(exc):
+                    raise
+                if attempt == 3:
+                    raise
+                delay = (2 ** attempt) + random.uniform(0.0, 0.5)
+                time.sleep(delay)
+        raise RuntimeError("GEE retry loop exhausted")
 
     def _ee_reduce_region(self, *, band: str, collection: str,
                           bbox: list[float], time_from: str,
@@ -144,7 +183,7 @@ class EarthEngineStatsConnector(ApiConnector):
                 .filterDate(time_from, time_to)
                 .filterBounds(geom)
                 .select([band]))
-        if not coll.size().getInfo():
+        if not self._retry_gee_call(lambda: coll.size().getInfo()):
             return None
         img = coll.mean().rename("index")
         return self._summarize_image(img, geom, ee)
@@ -155,14 +194,27 @@ class EarthEngineStatsConnector(ApiConnector):
                    .combine(ee.Reducer.minMax(), sharedInputs=True)
                    .combine(ee.Reducer.stdDev(), sharedInputs=True)
                    .combine(ee.Reducer.count(), sharedInputs=True))
-        raw = image.reduceRegion(reducer=reducer, geometry=geometry, scale=self.SCALE_M,
-                                 bestEffort=True, maxPixels=self.MAX_PIXELS).getInfo() or {}
+        raw = self._retry_gee_call(
+            lambda: image.reduceRegion(
+                reducer=reducer,
+                geometry=geometry,
+                scale=self.SCALE_M,
+                bestEffort=True,
+                maxPixels=self.MAX_PIXELS,
+            ).getInfo()
+        ) or {}
         mean = raw.get("index_mean")
         if mean is None:
             return None
-        total = (ee.Image.constant(1).reduceRegion(
-            reducer=ee.Reducer.count(), geometry=geometry, scale=self.SCALE_M,
-            bestEffort=True, maxPixels=self.MAX_PIXELS).getInfo() or {})
+        total = self._retry_gee_call(
+            lambda: ee.Image.constant(1).reduceRegion(
+                reducer=ee.Reducer.count(),
+                geometry=geometry,
+                scale=self.SCALE_M,
+                bestEffort=True,
+                maxPixels=self.MAX_PIXELS,
+            ).getInfo()
+        ) or {}
         valid = int(raw.get("index_count") or 0)
         total_px = int(total.get("constant") or 0)
         nodata = max(total_px - valid, 0)

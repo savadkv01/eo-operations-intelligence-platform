@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from transformation.batch.climate_silver_to_gold import (
     air_quality_exceedance,
     aqi_category,
@@ -12,6 +14,7 @@ from transformation.batch.climate_silver_to_gold import (
     gold_air_quality_daily,
     gold_climate_indicator_daily,
     gold_dust_event_daily,
+    gold_dust_observation_daily,
     gold_vegetation_health_daily,
     lst_anomaly_band,
     ndvi_health_band,
@@ -105,6 +108,54 @@ def test_gold_air_quality_no_station_no_aqi():
     gold = gold_air_quality_daily([], columns)
     assert gold[0]["station_count"] == 0
     assert gold[0]["aqi_pm25"] is None
+
+
+def test_gold_separates_pm25_grades_and_excludes_unknown_and_suspect():
+    rows = [
+        {**_aq_row("PM25", 10.0, "ref"), "sensor_grade": "reference"},
+        {**_aq_row("PM25", 20.0, "ref"), "sensor_grade": "reference"},
+        {**_aq_row("PM25", 80.0, "low"), "sensor_grade": "low_cost"},
+        {**_aq_row("PM25", 100.0, "unknown"), "sensor_grade": None},
+        {**_aq_row("PM25", 500.0, "bad"), "sensor_grade": "reference", "quality_flag": "suspect"},
+        {**_aq_row("PM10", 40.0, "pm10-only"), "sensor_grade": "reference"},
+    ]
+    row = gold_air_quality_daily(rows)[0]
+    assert (row["pm25_ref_mean"], row["pm25_lowcost_mean"]) == (15.0, 80.0)
+    assert (row["reference_station_count"], row["lowcost_station_count"]) == (1, 1)
+
+
+def test_dust_observation_requires_visibility_and_preserves_uncertainty():
+    base = {"aoi_id": "A", "stat_date": "2026-01-01", "station": "S",
+            "event_ts": "2026-01-01T00:00:00Z"}
+    assert gold_dust_observation_daily([
+        {**base, "dust_codes": ["DU"], "visibility_km": None},
+    ])[0]["dust_observed"] is None
+    assert gold_dust_observation_daily([
+        {**base, "dust_codes": ["DU"], "visibility_km": 5.0},
+    ])[0]["dust_observed"] is True
+    assert gold_dust_observation_daily([
+        {**base, "dust_codes": ["DU"], "visibility_km": 5.1},
+    ])[0]["dust_observed"] is None
+    assert gold_dust_observation_daily([
+        {**base, "dust_codes": [], "visibility_km": 10},
+    ])[0]["dust_observed"] is None
+    with pytest.raises(ValueError, match="at least one"):
+        gold_dust_observation_daily([base], min_dust_reports=0)
+
+
+def test_surface_observations_form_a_separate_unapproved_candidate_mart():
+    from transformation.batch.gold_lakehouse import build_marts
+
+    observation = {
+        "aoi_id": "A", "stat_date": "2026-01-01", "station": "S",
+        "event_ts": "2026-01-01T00:00:00Z", "dust_codes": ["DU"],
+        "visibility_km": 2.0,
+    }
+    marts = build_marts({"surface_obs": [observation]}, [])
+    candidate = marts["fact_dust_observation_daily_candidate"][0]
+    assert candidate["dust_observed"] is True
+    assert candidate["label_approval_status"] == "unapproved"
+    assert not marts["fact_dust_event_daily"]
 
 
 def test_gold_air_quality_excludes_suspect_units_and_counts_only_valid_pm_stations():
@@ -259,6 +310,18 @@ def test_gold_vegetation_health_grain_and_band():
     assert r1["ndvi_trend_30d"] < 0
 
 
+def test_vegetation_evi_coverage_excludes_ndvi_and_missing_coverage():
+    rows = [
+        _index_row("NDVI", "2024-06-01", 0.6, vf=0.9),
+        _index_row("EVI", "2024-06-01", 0.4, vf=0.2),
+        _index_row("EVI", "2024-06-01", 0.5, vf=None),
+        _index_row("NDVI", "2024-06-02", 0.5, vf=0.8),
+    ]
+    by_day = {row["date_key"]: row for row in gold_vegetation_health_daily(rows, [_DXB_AOI])}
+    assert by_day["2024-06-01"]["evi_valid_pixel_fraction"] == 0.2
+    assert by_day["2024-06-02"]["evi_valid_pixel_fraction"] is None
+
+
 def test_gold_vegetation_crop_stress_only_on_cropland():
     rows = [
         _index_row("NDVI", "2024-06-01", 0.25),
@@ -292,6 +355,13 @@ def test_gold_climate_indicator_ndwi_and_grain():
     # No LST/SST ingested -> anomalies null, flags false.
     assert r["lst_c"] is None
     assert r["warming_flag"] is False
+
+
+@pytest.mark.parametrize("index_name", ["LST", "SST"])
+def test_climate_gold_rejects_thermal_without_independent_baselines(index_name):
+    rows = [_index_row(index_name, "2024-06-01", 35.0)]
+    with pytest.raises(ValueError, match="independent versioned baselines"):
+        gold_climate_indicator_daily(rows, [_DXB_AOI])
 
 
 # --- Regional tier (INDIA) ---------------------------------------------------

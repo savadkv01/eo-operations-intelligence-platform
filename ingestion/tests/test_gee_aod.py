@@ -101,3 +101,97 @@ def test_aod_records_carry_maiac_qa_and_aerosol_model_through_silver():
     assert records[0]["aerosol_model"] == GeeAodConnector.AEROSOL_MODEL
     row = silver_aerosol(records).rows[0]
     assert (row["smoke_fraction"], row["dust_fraction"]) == (0.8, 0.05)
+
+
+def test_station_buffer_aod_is_per_station_and_keeps_unavailable_days_visible(monkeypatch):
+    conn = GeeAodConnector()
+    calls = []
+
+    def reduce_day(**kwargs):
+        calls.append(kwargs)
+        if kwargs["time_from"].startswith("2026-01-02"):
+            return None
+        return {
+            "42": {
+                "mean": 0.4,
+                "min": 0.1,
+                "max": 0.8,
+                "stDev": 0.12,
+                "sampleCount": 8,
+                "totalPixelCount": 10,
+                "smokeFraction": 0.25,
+                "dustFraction": 0.5,
+            }
+        }
+
+    monkeypatch.setattr(conn, "_ee_reduce_station_buffers", reduce_day)
+    records, fmt = conn.fetch_station_buffers(
+        stations=[{
+            "id": 42,
+            "name": "source station",
+            "coordinates": {"latitude": 25.1, "longitude": 55.2},
+            "isMonitor": True,
+        }],
+        aoi_id="AOI-DXB",
+        datetime_range="2026-01-01/2026-01-02",
+    )
+
+    assert fmt == "json"
+    assert len(records) == 2
+    assert len(calls) == 2
+    assert all(call["buffer_m"] == 10_000 for call in calls)
+    assert all(call["stations"][0]["station_id"] == "42" for call in calls)
+    assert records[0]["spatial_support"] == "station_buffer"
+    assert records[0]["locationId"] == 42
+    assert records[0]["valid_fraction"] == 0.8
+    assert records[0]["aod_observation_status"] == "valid"
+    assert records[0]["station_coordinate_validity"] == "unknown"
+    assert records[0]["is_monitor"] is True
+    assert "sensor_grade" not in records[0]
+    assert records[1]["aod_observation_status"] == "no_imagery"
+    assert records[1]["outputs"]["index"]["bands"]["B0"]["stats"]["mean"] is None
+
+
+def test_station_buffer_aod_checks_explicit_coordinate_validity_without_inventing_it(
+    monkeypatch,
+):
+    conn = GeeAodConnector()
+    monkeypatch.setattr(
+        conn,
+        "_ee_reduce_station_buffers",
+        lambda **_: {
+            "known": {
+                "mean": 0.2, "sampleCount": 1, "totalPixelCount": 2,
+            }
+        },
+    )
+    records, _ = conn.fetch_station_buffers(
+        stations=[{
+            "station_id": "known",
+            "latitude": 25.1,
+            "longitude": 55.2,
+            "coordinates_valid_from": "2025-01-01",
+            "coordinates_valid_to": "2026-12-31",
+            "coordinate_validity_evidence": "source-provided interval",
+        }],
+        aoi_id="AOI-DXB",
+        datetime_range="2026-01-01/2026-01-01",
+    )
+    assert records[0]["station_coordinate_validity"] == "within_declared_interval"
+    assert records[0]["coordinate_validity_evidence"] == "source-provided interval"
+
+
+def test_station_buffer_aod_rejects_missing_or_out_of_aoi_coordinates():
+    conn = GeeAodConnector()
+    with pytest.raises(ValueError, match="explicit coordinates"):
+        conn.fetch_station_buffers(
+            stations=[{"station_id": "no-coords"}],
+            aoi_id="AOI-DXB",
+        )
+    with pytest.raises(ValueError, match="outside the AOI bbox"):
+        conn.fetch_station_buffers(
+            stations=[{
+                "station_id": "outside", "latitude": 24.0, "longitude": 55.2,
+            }],
+            aoi_id="AOI-DXB",
+        )

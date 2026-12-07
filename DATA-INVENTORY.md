@@ -45,12 +45,17 @@ partitioned by `_source` + `ingest_date`. Object layout: `s3://bronze/<source>/i
 | Source code | Contains | Status |
 | --- | --- | --- |
 | `FIRMS` / `VIIRS` | Near-real-time active-fire alerts (lat/lon, brightness, FRP, confidence). VIIRS S-NPP through 2026-11-02, VIIRS NOAA-20 from 2026-11-03 (`FIRMS_SOURCE`); requested for the MENA box and per INDIA AOI box | ✅ ⭐ |
-| `S2` / `SENTINELHUB` / `EARTHDATA` / `LANDSAT` | Imagery scene metadata (tile/scene id, acquisition, cloud cover, bands) | ✅ ⭐ |
-| `SENTINELHUB_STATS` | Per-AOI spectral-index statistics (NDVI/NDWI/NBR buckets) | ✅ ⭐ |
+| `S2` / `SENTINELHUB` / `EARTHDATA` / `LANDSAT` | Imagery scene metadata (tile/scene id, acquisition, cloud cover, bands); `LANDSAT` does not retrieve LST | ✅ ⭐ |
+| `SENTINELHUB_STATS` | Per-AOI spectral-index statistics (NDVI/NDWI/NBR and IN-PB-HR EVI buckets) | ✅ ⭐ |
+| `METAR` | Experimental IEM surface reports; missing weather remains unknown, not a negative label | Experimental |
 | `GFW` | Global Fishing Watch vessel **identity** search results (name/flag/IMO/type; no positions). Fixed name query, so `serving_vessel_activity` is a **demonstrator** (SG-05) | ✅ (demonstrator) |
 | `GFW_4WINGS` | GFW 4Wings area reports per maritime AOI (`AOI-GULF`, `AOI-COAST`, `IN-GUJ-COAST`, `IN-MUM`): apparent fishing effort, AIS presence, Sentinel-1 SAR detections, spatially aggregated to AOI × day × flag. Non-commercial use only | ✅ ⭐ |
 | `POWER` | NASA POWER daily weather (T2M, RH2M, WS2M, WD2M, precipitation) per AOI representative point; UTC days since 2026-11-15 (legacy rows `time_standard = LST`) | ✅ ⭐ |
 | `EMS` | Copernicus EMS activation footprints (file upload). **Upload path does not reach Silver** (SG-08); `ref_aoi` comes from the in-repo seed | 📐 |
+
+MODIS LST and NOAA OISST SST are planned thermal sources, not verified
+Bronze-to-serving products. OISST ice-mask semantics and independent thermal
+baselines remain unresolved; see the [validation report](docs/validation/2026-12-06-pre-ml-readiness.md).
 
 ---
 
@@ -67,7 +72,8 @@ Cleaned, deduplicated, unit-standardized, AOI-tagged. Source: `docs/data-modelin
 | `obs_vessel` | 1 / vessel identity | Normalized maritime registry (MMSI/IMO/flag) - demonstrator sample (SG-05) |
 | `silver_maritime_activity` | 1 / dataset / AOI / day / flag | GFW 4Wings spatially aggregated fishing hours, AIS presence hours, SAR detections; `ais_matched = false` for unmatched SAR |
 | `obs_scene` | 1 / scene granule | Normalized imagery metadata (Sentinel/Landsat/Earthdata) |
-| `obs_index` | 1 / AOI / index / date | Spectral-index stats (NDVI, NDWI, NBR) + valid-pixel fraction |
+| `obs_index` | 1 / AOI / index / date | Spectral-index stats (NDVI, EVI, NDWI, NBR) + valid-pixel fraction |
+| `silver_surface_obs` | 1 / station / UTC observation time | Experimental METAR reports; request AOI and incomplete observations are retained |
 | `ref_aoi` | 1 / EMS footprint | Copernicus EMS activation areas (reference dimension) |
 
 ---

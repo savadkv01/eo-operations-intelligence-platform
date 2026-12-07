@@ -121,6 +121,9 @@ class GeeSentinel2IndexConnector(EarthEngineStatsConnector):
         "NDWI": ("B3", "B8"),
         "NBR": ("B8", "B12"),
     }
+    INDEX_EXPRESSIONS = {
+        "EVI": "2.5*(NIR-RED)/(NIR+6*RED-7.5*BLUE+1)",
+    }
     #: v1 (before 2026-11-14) passed the bands to ``normalizedDifference`` in
     #: reverse, publishing the negated index. Silver quarantines unversioned
     #: records from this collection as superseded.
@@ -143,9 +146,10 @@ class GeeSentinel2IndexConnector(EarthEngineStatsConnector):
                   datetime_range: str | None = None,
                   **_: Any) -> tuple[list[dict[str, Any]], str]:
         index_name = index.upper()
-        if index_name not in self.INDEX_BANDS:
+        if index_name not in self.INDEX_BANDS and index_name not in self.INDEX_EXPRESSIONS:
             raise ValueError(
-                f"unknown index {index!r}; choose from {sorted(self.INDEX_BANDS)}"
+                f"unknown index {index!r}; choose from "
+                f"{sorted(set(self.INDEX_BANDS) | set(self.INDEX_EXPRESSIONS))}"
             )
         aoi = bbox or [54.9, 24.8, 55.6, 25.4]
         buckets = self._daily_buckets(
@@ -184,6 +188,15 @@ class GeeSentinel2IndexConnector(EarthEngineStatsConnector):
             clear = (scl.neq(0).And(scl.neq(1)).And(scl.neq(3))
                      .And(scl.neq(8)).And(scl.neq(9)).And(scl.neq(10))
                      .And(scl.neq(11)))
+            if band.upper() == "EVI":
+                scaled = image.divide(10000.0)
+                nir = scaled.select("B8")
+                red = scaled.select("B4")
+                blue = scaled.select("B2")
+                evi = (nir.subtract(red).multiply(2.5).divide(
+                    nir.add(red.multiply(6)).subtract(blue.multiply(7.5)).add(1)
+                ).rename("index").clamp(-1, 1))
+                return evi.updateMask(clear)
             return (image.normalizedDifference(index_band_order(band))
                     .rename("index").updateMask(clear))
 

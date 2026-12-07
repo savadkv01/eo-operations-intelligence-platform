@@ -1,0 +1,42 @@
+{
+  "name": "eo_wildfire_screening",
+  "version": "1",
+  "stage": "Staging",
+  "model_sha256": "53d626aff4b2c6c82cc3d6213cffda4efbf2b524188fdc6ce45e91283a3582bd",
+  "registered_at": "2026-12-06T20:13:47.327224+00:00",
+  "metrics": {
+    "accuracy": 0.9,
+    "precision": 0.8,
+    "recall": 1.0,
+    "f1": 0.8888888888888888,
+    "baseline_accuracy": 0.6,
+    "accepted": true,
+    "gates": {
+      "f1": {
+        "minimum": 0.6,
+        "actual": 0.8888888888888888,
+        "passed": true
+      },
+      "recall": {
+        "minimum": 0.7,
+        "actual": 1.0,
+        "passed": true
+      }
+    },
+    "feature_columns": [
+      "detections",
+      "max_frp",
+      "days_since_previous_observation"
+    ]
+  },
+  "manifest": {
+    "config": "ml/config/base.yaml",
+    "data_hash": "aebb913943cade5d6020ec3b290067f6330ed74dac739f668071adbd519f730d",
+    "readiness": {
+      "allowed_statuses": [
+        "restricted"
+      ],
+      "blocked_views": []
+    }
+  }
+}

@@ -53,6 +53,7 @@ BACKFILL_ONLY_SOURCES = ("power",)
 _RESULT_PREFIX_SOURCE = {
     "FIRMS": "firms", "OPENAQ": "openaq", "TROPOMI": "tropomi", "MODIS_AOD": "aod",
     "SENTINELHUB_STATS:NDVI": "ndvi", "SENTINELHUB_STATS:NDWI": "ndwi",
+    "SENTINELHUB_STATS:EVI": "evi",
     "GFW_4WINGS": "gfw", "POWER": "power",
 }
 
@@ -250,7 +251,7 @@ def ingest_region(region: str, start: date, end: date, *,
             GeeAodConnector(), aoi_id=a, sensor="MODIS", datetime_range=dr), window=window)
 
     from ingestion.api.gee_sentinel2 import GeeSentinel2IndexConnector
-    for index in ("ndvi", "ndwi"):
+    for index in ("ndvi", "ndwi", "evi"):
         for aoi in plan.get(index, ()):
             unit_name = f"SENTINELHUB_STATS:{index.upper()}:{aoi}"
             window = source_window(unit_name, initial_days=14, overlap_days=14)
@@ -304,12 +305,24 @@ def backfill_chunks(start: date, end: date, chunk_days: int) -> list[tuple[date,
     return chunks
 
 
+def _backfill_issue(key: str, value: Any) -> str | None:
+    if not isinstance(value, dict):
+        return None
+    if "error" in value:
+        return str(value["error"])
+    if value.get("coverage") == "capped":
+        return "; ".join(value.get("coverage_notes", [])) or "coverage capped"
+    if (key.startswith("SENTINELHUB_STATS:EVI:")
+            and value.get("records") == 0):
+        return "zero EVI records; acquisition coverage not verified"
+    return None
+
+
 def failed_sources(results: dict[str, Any]) -> list[str]:
-    """Plan source names with at least one errored request in ``results``."""
+    """Plan source names with failed or unverified backfill requests."""
     failed = set()
     for key, value in results.items():
-        if (isinstance(value, dict)
-                and ("error" in value or value.get("coverage") == "capped")):
+        if _backfill_issue(key, value) is not None:
             prefix = next((p for p in sorted(_RESULT_PREFIX_SOURCE, key=len, reverse=True)
                            if key.startswith(p + ":") or key == p), None)
             failed.add(_RESULT_PREFIX_SOURCE.get(prefix, key.split(":", 1)[0].lower()))
@@ -357,11 +370,9 @@ def run_chunked_backfill(region: str, start: date, end: date, *, chunk_days: int
             "failed_sources": failed,
             "requests": len(results),
             "errors": {
-                k: str(v.get("error") or "; ".join(v.get("coverage_notes", []))
-                       or "coverage capped")[:300]
+                k: issue[:300]
                 for k, v in results.items()
-                if isinstance(v, dict)
-                and ("error" in v or v.get("coverage") == "capped")
+                if (issue := _backfill_issue(k, v)) is not None
             },
             "finished_at": datetime.now(timezone.utc).isoformat(),
         }

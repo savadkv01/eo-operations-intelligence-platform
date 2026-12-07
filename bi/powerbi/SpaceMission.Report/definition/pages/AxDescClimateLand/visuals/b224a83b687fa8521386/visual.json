@@ -1,0 +1,158 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "b224a83b687fa8521386",
+  "position": {
+    "x": 742.6666666666667,
+    "y": 560.0,
+    "width": 501.33333333333337,
+    "height": 320,
+    "z": 13,
+    "tabOrder": 13
+  },
+  "visual": {
+    "visualType": "clusteredBarChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "maritime_activity_daily"
+                    }
+                  },
+                  "Property": "aoi_name"
+                }
+              },
+              "queryRef": "maritime_activity_daily.aoi_name",
+              "nativeQueryRef": "aoi_name",
+              "displayName": "AOI"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "maritime_activity_daily"
+                    }
+                  },
+                  "Property": "KPI maritime_activity_daily - fishing_hours"
+                }
+              },
+              "queryRef": "maritime_activity_daily.KPI maritime_activity_daily - fishing_hours",
+              "nativeQueryRef": "KPI maritime_activity_daily - fishing_hours",
+              "displayName": "Fishing hours"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "maritime_activity_daily"
+                    }
+                  },
+                  "Property": "KPI maritime_activity_daily - sar_detections"
+                }
+              },
+              "queryRef": "maritime_activity_daily.KPI maritime_activity_daily - sar_detections",
+              "nativeQueryRef": "KPI maritime_activity_daily - sar_detections",
+              "displayName": "SAR detections"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "maritime_activity_daily"
+                    }
+                  },
+                  "Property": "KPI maritime_activity_daily - sar_unmatched_detections"
+                }
+              },
+              "queryRef": "maritime_activity_daily.KPI maritime_activity_daily - sar_unmatched_detections",
+              "nativeQueryRef": "KPI maritime_activity_daily - sar_unmatched_detections",
+              "displayName": "Unmatched SAR"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Measure": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "maritime_activity_daily"
+                  }
+                },
+                "Property": "KPI maritime_activity_daily - fishing_hours"
+              }
+            },
+            "direction": "Descending"
+          }
+        ]
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Maritime activity by AOI'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            },
+            "transparency": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

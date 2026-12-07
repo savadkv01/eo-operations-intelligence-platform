@@ -128,3 +128,88 @@ def test_index_band_order_passes_first_minus_second_to_earth_engine(monkeypatch)
 
     # NDVI = (NIR B8 - Red B4); McFeeters NDWI = (Green B3 - NIR B8).
     assert calls == [["B8", "B4"], ["B3", "B8"]]
+
+
+@pytest.mark.parametrize(
+    ("bands", "scl", "expected"),
+    [
+        ({"B8": 6000, "B4": 2000, "B2": 1000}, 4, 2.5 * 0.4 / 2.05),
+        ({"B8": 10000, "B4": 0, "B2": 0}, 4, 1.0),
+        ({"B8": 6000, "B4": 2000, "B2": 1000}, 9, None),
+    ],
+)
+def test_evi_reflectance_scaling_clamp_and_scl_mask(monkeypatch, bands, scl, expected):
+    class Pixel:
+        def __init__(self, value):
+            self.value = value
+        def neq(self, other):
+            return Pixel(self.value != other)
+        def And(self, other):
+            return Pixel(self.value and other.value)
+        def subtract(self, other):
+            return Pixel(self.value - (other.value if isinstance(other, Pixel) else other))
+        def multiply(self, other):
+            return Pixel(self.value * other)
+        def divide(self, other):
+            return Pixel(self.value / (other.value if isinstance(other, Pixel) else other))
+        def add(self, other):
+            return Pixel(self.value + (other.value if isinstance(other, Pixel) else other))
+        def rename(self, _name):
+            return self
+        def clamp(self, low, high):
+            return Pixel(max(low, min(high, self.value)))
+        def updateMask(self, mask):
+            return Pixel(self.value if mask.value else None)
+
+    class Image:
+        def __init__(self, values):
+            self.values = values
+        def select(self, name):
+            return Pixel(self.values[name])
+        def divide(self, divisor):
+            return Image({name: value / divisor for name, value in self.values.items()})
+
+    class Collection:
+        def filterDate(self, *_args):
+            return self
+        def filterBounds(self, *_args):
+            return self
+        def map(self, fn):
+            self.result = fn(Image({**bands, "SCL": scl}))
+            return self
+        def size(self):
+            return type("N", (), {"getInfo": lambda _self: 1})()
+        def mean(self):
+            return self.result
+
+    class FakeEE:
+        Geometry = type("G", (), {"Rectangle": staticmethod(lambda _bbox: object())})
+        ImageCollection = staticmethod(lambda _collection: Collection())
+        Image = staticmethod(lambda image: image)
+
+    connector = GeeSentinel2IndexConnector()
+    monkeypatch.setattr(connector, "_ee_client", lambda: FakeEE)
+    monkeypatch.setattr(connector, "_ensure_init", lambda: None)
+    monkeypatch.setattr(
+        connector, "_summarize_image",
+        lambda image, _geometry, _ee: {"mean": image.value} if image.value is not None else None,
+    )
+    result = connector._ee_reduce_region(
+        band="EVI", collection="c", bbox=[0, 0, 1, 1],
+        time_from="2026-01-01", time_to="2026-01-02",
+    )
+    if expected is None:
+        assert result is None
+    else:
+        assert result["mean"] == pytest.approx(expected)
+
+
+def test_evi_skips_days_without_valid_acquisitions():
+    connector = GeeSentinel2IndexConnector(
+        stats_fn=lambda **kwargs: _canned_stats()
+        if kwargs["time_from"].startswith("2026-01-02") else None,
+    )
+    records, _ = connector.fetch_raw(
+        index="EVI", datetime_range="2026-01-01/2026-01-03",
+    )
+    assert [r["interval"]["from"] for r in records] == ["2026-01-02T00:00:00Z"]

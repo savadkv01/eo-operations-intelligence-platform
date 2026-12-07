@@ -13,6 +13,15 @@
     "90ed5ca45d97e2572ce7",
     "603ddeaadd40b2f2c9a5",
     "101242ba1c44d146a14d",
+    "AxDescWildfire",
+    "AxDescAtmosphere",
+    "AxDescClimateLand",
+    "AxDiagnostic",
+    "AxPredWildfire",
+    "AxPredAtmosphere",
+    "AxPredClimateLand",
+    "AxOpsWatermarks",
+    "AxOpsRunHealth",
     "DataStatus"
   ],
   "activePageName": "da555e4995edc715ff88"

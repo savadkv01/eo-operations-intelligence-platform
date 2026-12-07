@@ -1,0 +1,143 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "422ce37cb8f738c3b979",
+  "position": {
+    "x": 434.6666666666667,
+    "y": 560.0,
+    "width": 398.6666666666667,
+    "height": 300,
+    "z": 14,
+    "tabOrder": 14
+  },
+  "visual": {
+    "visualType": "clusteredBarChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "PipelineRunDetail"
+                    }
+                  },
+                  "Property": "stage"
+                }
+              },
+              "queryRef": "PipelineRunDetail.stage",
+              "nativeQueryRef": "stage",
+              "displayName": "Stage"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "PipelineRunDetail"
+                    }
+                  },
+                  "Property": "AX Avg unit duration s"
+                }
+              },
+              "queryRef": "PipelineRunDetail.AX Avg unit duration s",
+              "nativeQueryRef": "AX Avg unit duration s",
+              "displayName": "Average"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "PipelineRunDetail"
+                    }
+                  },
+                  "Property": "AX P95 unit duration s"
+                }
+              },
+              "queryRef": "PipelineRunDetail.AX P95 unit duration s",
+              "nativeQueryRef": "AX P95 unit duration s",
+              "displayName": "P95"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Measure": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "PipelineRunDetail"
+                  }
+                },
+                "Property": "AX P95 unit duration s"
+              }
+            },
+            "direction": "Descending"
+          }
+        ]
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Duration by stage (seconds)'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            },
+            "transparency": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

@@ -90,6 +90,17 @@ _EMPTY_UNIT_DETAILS = {
     "interpretation": "zero rows is not evidence of absence",
 }
 
+_EXPECTED_EMPTY_UNITS = {"FIRMS", "GFW"}
+_SOURCE_STALE_UNITS = {"OPENAQ:AOI-AUH"}
+
+
+def _classify_empty_unit(unit_name: str) -> str:
+    if unit_name in _SOURCE_STALE_UNITS:
+        return "empty_source_stale"
+    if unit_name in _EXPECTED_EMPTY_UNITS:
+        return "empty_expected"
+    return "empty_unexpected"
+
 
 def _in_spark(inner: str, *, env: dict[str, str] | None = None) -> str:
     """Wrap a shell command so it executes inside the spark-master container."""
@@ -135,11 +146,23 @@ def _run_ingestion(**context) -> dict:
         raise
 
     try:
+        failed_units: list[str] = []
+        review_units: list[str] = []
         for unit_name, result in results.items():
             if isinstance(result, dict) and "error" in result:
+                failed_units.append(unit_name)
                 logger.log_unit(unit_name, status="FAILED", error=str(result["error"]))
                 continue
 
+            capped = result.get("coverage") == "capped"
+            empty_class = _classify_empty_unit(unit_name) if not result.get("records") else None
+            if capped or empty_class == "empty_unexpected":
+                review_units.append(unit_name)
+            advance = (
+                bool(result.get("window_start") and result.get("window_end"))
+                and not capped
+                and (empty_class is None or empty_class == "empty_expected")
+            )
             details = {
                 "batch_id": result.get("batch_id"),
                 "key": result.get("key"),
@@ -147,30 +170,36 @@ def _run_ingestion(**context) -> dict:
                 "window_start": result.get("window_start"),
                 "window_end": result.get("window_end"),
                 "watermark_unit": result.get("watermark_unit", unit_name),
-                "watermark_advanced": result.get("coverage") != "capped",
+                "watermark_advanced": advance,
             }
             if result.get("coverage"):
                 details["coverage"] = result["coverage"]
             if result.get("coverage_notes"):
                 details["coverage_notes"] = result["coverage_notes"]
-            if not result.get("records"):
+            if empty_class:
                 details.update(_EMPTY_UNIT_DETAILS)
-            if (result.get("window_start") and result.get("window_end")
-                    and result.get("coverage") != "capped"):
+                details["empty_class"] = empty_class
+            if advance:
                 record_successful_window(
                     "ingestion", result.get("watermark_unit", unit_name),
                     result["window_start"], result["window_end"],
                     run_id=context["run_id"],
                 )
             logger.log_unit(
-                unit_name, status="SUCCESS", rows=result.get("records"), details=details,
+                unit_name, status="PARTIAL" if capped else "SUCCESS",
+                rows=result.get("records"), details=details,
             )
     except Exception as exc:
         logger.finish(status="FAILED", error=str(exc))
         raise
-    # Stage itself succeeds even if individual sources failed/produced 0 rows —
-    # mirrors run_full_batch_ingest.py's existing tolerant, per-source design.
-    logger.finish(status="SUCCESS")
+    if failed_units or review_units:
+        names = ", ".join(sorted(set(failed_units + review_units)))
+        logger.finish(
+            status="PARTIAL",
+            error=f"Source outcomes require review: {names}",
+        )
+    else:
+        logger.finish(status="SUCCESS")
     return {k: v.get("records") for k, v in results.items() if isinstance(v, dict)}
 
 
@@ -298,8 +327,66 @@ def _batch_finish(**context) -> None:
             (run_id, run_id, run_id),
         )
         (total_rows,) = cur.fetchone()
+        cur.execute(
+            """
+            SELECT status FROM (
+                SELECT status FROM metadata.ingestion_run WHERE run_id = %s
+                UNION ALL SELECT status FROM metadata.transformation_run WHERE run_id = %s
+                UNION ALL SELECT status FROM metadata.serving_run WHERE run_id = %s
+                UNION ALL SELECT status FROM metadata.bi_run WHERE run_id = %s
+            ) s
+            """,
+            (run_id, run_id, run_id, run_id),
+        )
+        statuses = [row[0] for row in cur.fetchall()]
 
-    StageRunLogger("batch", run_id).finish(status="SUCCESS", extra_columns={"total_rows": int(total_rows)})
+    non_success = [status for status in statuses if status not in {"SUCCESS", None}]
+    missing_stage = len(statuses) != 4
+    batch_status = "FAILED" if missing_stage else (
+        "SUCCESS" if not non_success else
+        ("PARTIAL" if all(status == "PARTIAL" for status in non_success) else "FAILED")
+    )
+    error = None if batch_status == "SUCCESS" else f"stage statuses={','.join(non_success)}"
+    StageRunLogger("batch", run_id).finish(
+        status=batch_status,
+        error=error,
+        extra_columns={"total_rows": int(total_rows)},
+    )
+
+
+def _batch_finalize(**context) -> None:
+    """ALL_DONE finalizer: close RUNNING stage headers as FAILED."""
+    from pipelines.common.db import get_connection
+
+    run_id = context["run_id"]
+    failed_tasks = sorted(
+        task_id
+        for task_id in (context.get("failed_task_ids") or [])
+        if task_id
+    )
+    if not failed_tasks:
+        ti = context.get("task_instance")
+        dag_run = getattr(ti, "dag_run", None) if ti is not None else None
+        get_failed = getattr(dag_run, "get_task_instances", None)
+        if callable(get_failed):
+            failed_tasks = sorted(
+                ti.task_id for ti in get_failed(state="failed")
+            )
+    with get_connection() as conn, conn.cursor() as cur:
+        for stage in ("ingestion", "transformation", "serving", "bi"):
+            table = f"metadata.{stage}_run"
+            cur.execute(
+                f"""
+                UPDATE {table}
+                SET status = 'FAILED',
+                    ended_at = now(),
+                    duration_seconds = EXTRACT(EPOCH FROM (now() - started_at)),
+                    error_message = %s,
+                    updated_at = now()
+                WHERE run_id = %s AND status = 'RUNNING'
+                """,
+                (f"closed by ALL_DONE finalizer; failed tasks={','.join(failed_tasks)}", run_id),
+            )
 
 
 def build_dag() -> "DAG | None":
@@ -320,7 +407,11 @@ def build_dag() -> "DAG | None":
     with dag:
         batch_start = PythonOperator(task_id="batch_start", python_callable=_batch_start)
 
-        ingestion = PythonOperator(task_id="ingestion_batch_ingest", python_callable=_run_ingestion)
+        ingestion = PythonOperator(
+            task_id="ingestion_batch_ingest",
+            python_callable=_run_ingestion,
+            execution_timeout=timedelta(minutes=136),
+        )
 
         with TaskGroup(group_id="transformation") as transformation:
             t_start = PythonOperator(task_id="start", python_callable=_transformation_start)
@@ -402,6 +493,8 @@ def build_dag() -> "DAG | None":
                         "DBT_PROFILES_DIR": f"{_WORKDIR}/serving/dbt",
                         "SERVING_DUCKDB_PATH": f"{_WORKDIR}/serving/dbt/serving.duckdb",
                         "DUCKDB_S3_ENDPOINT": "minio:9000",
+                        "AIRFLOW_RUN_ID": "{{ run_id }}",
+                        "GIT_SHA": os.environ.get("GIT_SHA", ""),
                     },
                 ),
             )
@@ -411,9 +504,18 @@ def build_dag() -> "DAG | None":
 
         bi = PythonOperator(task_id="bi_refresh", python_callable=_run_bi_refresh)
 
-        batch_finish = PythonOperator(task_id="batch_finish", python_callable=_batch_finish)
+        batch_finish = PythonOperator(
+            task_id="batch_finish",
+            python_callable=_batch_finish,
+            trigger_rule="all_done",
+        )
+        batch_finalize = PythonOperator(
+            task_id="batch_finalize",
+            python_callable=_batch_finalize,
+            trigger_rule="all_done",
+        )
 
-        batch_start >> ingestion >> transformation >> serving >> bi >> batch_finish
+        batch_start >> ingestion >> transformation >> serving >> bi >> batch_finish >> batch_finalize
 
     return dag
 

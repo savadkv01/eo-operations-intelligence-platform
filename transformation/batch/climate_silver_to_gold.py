@@ -24,16 +24,21 @@ bbox, not an ``aoi_id``) via the shared point-in-polygon engine — exactly like
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import date, datetime, time, timedelta, timezone
 from math import atan2, cos, degrees, radians, sin
 from typing import Any
 
 from transformation.batch.silver_to_gold import _bbox_centroid, _day
+from transformation.batch.thermal_baseline import (
+    SOURCES as THERMAL_SOURCES, _instant, thermal_anomaly, validate_thermal_baselines,
+)
+from transformation.cleaning.climate.dust_observations import (
+    DustObservationPolicy, build_dust_observation_daily,
+)
 from transformation.geospatial.spatial_transform import attributed_aoi_keys
 from transformation.timeseries.climate_indicators import (
-    anomaly,
     desertification_proxy,
     linear_trend,
-    same_doy_baseline,
 )
 
 # ===========================================================================
@@ -187,6 +192,25 @@ def aerosol_type(smoke_fraction: float | None, dust_fraction: float | None) -> s
     if smoke + dust >= AEROSOL_TYPE_DOMINANT_SHARE:
         return "mixed"
     return "background"
+
+
+def gold_dust_observation_daily(
+    silver_surface_obs: list[dict[str, Any]],
+    *,
+    min_dust_reports: int = 1,
+    visibility_threshold_km: float = 5.0,
+) -> list[dict[str, Any]]:
+    """Experimental positive-only METAR dust observations at AOI/day grain.
+
+    Negative labels require an approved observation-completeness policy.
+    """
+    return build_dust_observation_daily(
+        silver_surface_obs,
+        policy=DustObservationPolicy(
+            min_dust_reports=min_dust_reports,
+            visibility_threshold_km=visibility_threshold_km,
+        ),
+    )
 
 
 def dust_flag(aod_mean: float | None, uv_ai_mean: float | None,
@@ -371,6 +395,14 @@ def gold_air_quality_daily(silver_air_quality: list[dict[str, Any]],
                 if r.get("pollutant_code") == "PM25" and r.get("value_std") is not None]
         pm10 = [r["value_std"] for r in rows
                 if r.get("pollutant_code") == "PM10" and r.get("value_std") is not None]
+        pm25_ref = [r["value_std"] for r in rows
+                    if r.get("pollutant_code") == "PM25"
+                    and r.get("sensor_grade") == "reference"
+                    and r.get("value_std") is not None]
+        pm25_lowcost = [r["value_std"] for r in rows
+                        if r.get("pollutant_code") == "PM25"
+                        and r.get("sensor_grade") == "low_cost"
+                        and r.get("value_std") is not None]
         stations = {
             r.get("location_id") for r in rows
             if r.get("location_id")
@@ -402,6 +434,22 @@ def gold_air_quality_daily(silver_air_quality: list[dict[str, Any]],
             "pm25_max": round(max(pm25), 6) if pm25 else None,
             "pm10_mean": pm10_mean,
             "pm10_max": round(max(pm10), 6) if pm10 else None,
+            "pm25_ref_mean": _mean(pm25_ref),
+            "pm25_lowcost_mean": _mean(pm25_lowcost),
+            "reference_station_count": len({
+                r.get("location_id") for r in rows
+                if r.get("sensor_grade") == "reference"
+                and r.get("pollutant_code") == "PM25"
+                and r.get("value_std") is not None
+                and r.get("location_id")
+            }),
+            "lowcost_station_count": len({
+                r.get("location_id") for r in rows
+                if r.get("sensor_grade") == "low_cost"
+                and r.get("pollutant_code") == "PM25"
+                and r.get("value_std") is not None
+                and r.get("location_id")
+            }),
             "no2_column_mean": _mean(gas_means.get("NO2", [])),
             "so2_column_mean": _mean(gas_means.get("SO2", [])),
             "co_column_mean": _mean(gas_means.get("CO", [])),
@@ -535,37 +583,30 @@ def _daily_series(groups: dict[tuple[str, str], list[dict[str, Any]]],
 
 def gold_climate_indicator_daily(silver_index: list[dict[str, Any]],
                                  aois: list[dict[str, Any]],
+                                 *,
+                                 thermal_baselines: list[dict[str, Any]] | None = None,
+                                 thermal_as_of: dict[tuple[str, str], str] | None = None,
                                  ) -> list[dict[str, Any]]:
     """Daily climate indicators per AOI (``fact_climate_indicator_daily``).
 
-    Derived entirely from already-ingested ``obs_index`` statistics (NDWI, plus
-    LST / SST / NDVI where present — zero new connectors). LST/SST anomalies use
-    the same-day-of-year baseline; the desertification proxy composes the NDVI
-    trend with the LST anomaly.
+    Thermal observations require explicitly supplied reviewed artifacts and
+    per-AOI/day decision times. The production writer supplies neither.
     """
     groups = _attribute_index(silver_index, aois,
                               {"NDVI", "NDWI", "LST", "SST", "EVI"})
 
-    # Seasonal baselines (same day-of-year) per AOI for LST/SST anomalies.
-    lst_points: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    sst_points: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for (aoi, _day_key), rows in groups.items():
-        for r in rows:
-            name = str(r.get("index_name", "")).upper()
-            if name == "LST" and r.get("mean") is not None:
-                lst_points[aoi].append({"event_ts": r.get("event_ts"), "v": float(r["mean"])})
-            elif name == "SST" and r.get("mean") is not None:
-                sst_points[aoi].append({"event_ts": r.get("event_ts"), "v": float(r["mean"])})
-    lst_baseline = {aoi: same_doy_baseline(pts, "v") for aoi, pts in lst_points.items()}
-    sst_baseline = {aoi: same_doy_baseline(pts, "v") for aoi, pts in sst_points.items()}
+    thermal_present = any(
+        str(row.get("index_name", "")).upper() in {"LST", "SST"} and row.get("mean") is not None
+        for rows in groups.values() for row in rows)
+    if thermal_present and (not thermal_baselines or not thermal_as_of):
+        raise ValueError("thermal observations require independent versioned baselines")
+    baselines = validate_thermal_baselines(thermal_baselines or [])
 
     ndvi_series = _daily_series(groups, "NDVI")
 
     def _ndvi_trend(aoi: str, day: str) -> float | None:
         pts = [v for d, v in ndvi_series.get(aoi, []) if d <= day][-30:]
         return linear_trend(pts) if len(pts) >= 2 else None
-
-    from transformation.timeseries.climate_indicators import day_of_year
 
     out = []
     for (aoi, day), rows in sorted(groups.items()):
@@ -576,9 +617,36 @@ def gold_climate_indicator_daily(silver_index: list[dict[str, Any]],
 
         lst_c = _mean(by_index.get("LST", []))
         sst_c = _mean(by_index.get("SST", []))
-        doy = day_of_year(day)
-        lst_anom = anomaly(lst_c, lst_baseline.get(aoi, {}).get(doy)) if doy else None
-        sst_anom = anomaly(sst_c, sst_baseline.get(aoi, {}).get(doy)) if doy else None
+        anomalies: dict[str, float] = {}
+        versions: dict[str, str] = {}
+        snapshots: dict[str, str] = {}
+        digests: dict[str, str] = {}
+        for measure, value in (("LST", lst_c), ("SST", sst_c)):
+            if value is None:
+                continue
+            baseline = baselines.get((aoi, measure))
+            decision_time = (thermal_as_of or {}).get((aoi, day))
+            if baseline is None or decision_time is None:
+                raise ValueError("missing thermal baseline or decision time")
+            as_of = _instant(decision_time)
+            if as_of.date().isoformat() < day:
+                raise ValueError("thermal decision time precedes observation")
+            day_complete = datetime.combine(
+                date.fromisoformat(day) + timedelta(days=1), time.min, tzinfo=timezone.utc)
+            for row in rows:
+                if str(row.get("index_name", "")).upper() != measure or row.get("mean") is None:
+                    continue
+                available = _instant(row.get("available_at"))
+                if (row.get("source_code") != THERMAL_SOURCES[measure]
+                        or row.get("quality_flag") != "valid"
+                        or not day_complete <= available <= as_of):
+                    raise ValueError("thermal observation source, quality or availability invalid")
+            anomalies[measure] = thermal_anomaly(value, day, baseline)
+            versions[measure] = baseline["candidate"]["version"]
+            snapshots[measure] = baseline["candidate"]["snapshot_id"]
+            digests[measure] = baseline["review"]["candidate_sha256"]
+        lst_anom = anomalies.get("LST")
+        sst_anom = anomalies.get("SST")
         ndvi_trend = _ndvi_trend(aoi, day)
         proxy = desertification_proxy(ndvi_trend, lst_anom)
 
@@ -587,8 +655,14 @@ def gold_climate_indicator_daily(silver_index: list[dict[str, Any]],
             "date_key": day,
             "lst_c": lst_c,
             "lst_anomaly_c": lst_anom,
+            "lst_baseline_version": versions.get("LST"),
+            "lst_baseline_snapshot_id": snapshots.get("LST"),
+            "lst_baseline_sha256": digests.get("LST"),
             "sst_c": sst_c,
             "sst_anomaly_c": sst_anom,
+            "sst_baseline_version": versions.get("SST"),
+            "sst_baseline_snapshot_id": snapshots.get("SST"),
+            "sst_baseline_sha256": digests.get("SST"),
             "ndwi_mean": _mean(by_index.get("NDWI", [])),
             "tree_cover_loss_ha": None,  # GFW annual allocation — no source ingested
             "desertification_proxy": proxy,
@@ -625,6 +699,10 @@ def gold_vegetation_health_daily(silver_index: list[dict[str, Any]],
                if str(r.get("index_name", "")).upper() == "EVI" and r.get("mean") is not None]
         valid = [float(r["valid_pixel_fraction"]) for r in rows
                  if r.get("valid_pixel_fraction") is not None]
+        evi_valid = [float(r["valid_pixel_fraction"]) for r in rows
+                     if str(r.get("index_name", "")).upper() == "EVI"
+                     and r.get("mean") is not None
+                     and r.get("valid_pixel_fraction") is not None]
         pts = [v for d, v in ndvi_series.get(aoi, []) if d <= day][-30:]
         trend = linear_trend(pts) if len(pts) >= 2 else None
         ndvi_mean = _mean(ndvi)
@@ -637,6 +715,7 @@ def gold_vegetation_health_daily(silver_index: list[dict[str, Any]],
             "evi_mean": _mean(evi),
             "ndvi_trend_30d": trend,
             "valid_pixel_fraction": _mean(valid),
+            "evi_valid_pixel_fraction": _mean(evi_valid),
             "ndvi_health_band": ndvi_health_band(ndvi_mean),
             "crop_stress_applicable": cropland.get(aoi, False),
             "crop_stress_flag": crop_stress_flag(ndvi_mean, trend, cropland.get(aoi, False)),

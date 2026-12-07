@@ -1,0 +1,20 @@
+{
+  "accuracy": 0.9,
+  "precision": 0.8,
+  "recall": 1.0,
+  "f1": 0.8888888888888888,
+  "baseline_accuracy": 0.6,
+  "accepted": true,
+  "gates": {
+    "f1": {
+      "minimum": 0.6,
+      "actual": 0.8888888888888888,
+      "passed": true
+    },
+    "recall": {
+      "minimum": 0.7,
+      "actual": 1.0,
+      "passed": true
+    }
+  }
+}

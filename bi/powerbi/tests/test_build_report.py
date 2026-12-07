@@ -3,7 +3,7 @@ from __future__ import annotations
 import csv
 import importlib.util
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import duckdb
@@ -62,6 +62,10 @@ def test_csv_null_boolean_unicode_and_dates(tmp_path: Path) -> None:
         rows = list(csv.reader(stream))
     assert rows[1] == ["AOI,\u00e9", "True", "2026-10-31", "42"]
     assert rows[2] == ["", "False", builder.NULL, builder.NULL]
+    gst = timezone(timedelta(hours=4))
+    builder.write_csv(path, ["ts"], [(datetime(2026, 12, 6, 2, 44, tzinfo=gst),)])
+    with path.open(encoding="utf-8", newline="") as stream:
+        assert list(csv.reader(stream))[1] == ["2026-12-05T22:44:00"]
     with pytest.raises(ValueError, match="Reserved CSV"):
         builder.write_csv(path, ["value"], [(builder.NULL,)])
     with pytest.raises(OverflowError, match="Int64"):
@@ -140,9 +144,73 @@ def test_rebuild_prunes_pages_removed_from_source(tmp_path: Path) -> None:
     (pages / "current").mkdir()
     (pages / "DataStatus").mkdir()
     (pages / "obsolete-simulation").mkdir()
+    for name in ("kept", "stale"):
+        (pages / "current" / "visuals" / name).mkdir(parents=True)
+        (pages / "current" / "visuals" / name / "visual.json").write_text("{}", encoding="utf-8")
 
-    builder.prune_obsolete_pages(pages)
+    builder.prune_obsolete_pages(pages, {pages / "current" / "visuals" / "kept" / "visual.json"})
 
     assert {path.name for path in pages.iterdir()} == {
         "pages.json", "current", "DataStatus"
     }
+    assert {path.name for path in (pages / "current" / "visuals").iterdir()} == {"kept"}
+
+
+def _analytics_model(tmp_path: Path, with_operations: bool) -> dict:
+    source = builder.assets()
+    columns = {
+        dataset["table_name"]: [(column["column_name"], column["type"]) for column in dataset["columns"]]
+        for dataset in source["datasets"].values()
+    }
+    # Superset metadata lists only charted columns; the build exports the full serving schema.
+    for table, declared in columns.items():
+        with (MODULE.parent / "data" / f"{table}.csv").open(encoding="utf-8") as handle:
+            header = next(csv.reader(handle))
+        declared.extend((name, "VARCHAR") for name in header if name not in dict(declared))
+    columns["ReportDate"] = [("Date", "DATE"), ("Month", "VARCHAR"), ("Day", "INTEGER")]
+    if with_operations:
+        columns.update({table.name: table.columns for table in builder.analytics.OPS_TABLES})
+    model, _ = builder.make_model(source, columns, tmp_path / "data")
+    return model
+
+
+def test_analytics_pages_render_with_resolved_fields_and_measures(tmp_path: Path) -> None:
+    model = _analytics_model(tmp_path, with_operations=True)
+    tables = model["model"]["tables"]
+    assert len(tables) == 14 + len(builder.analytics.OPS_TABLES)
+    names = [measure["name"] for table in tables for measure in table.get("measures", [])]
+    assert len(names) == len(set(names))
+    assert any(name.startswith("AX ") for name in names)
+    assert {(r["fromTable"], r["toTable"]) for r in model["model"]["relationships"]} >= {
+        ("PipelineRunDetail", "ReportDate"), ("PipelineRun", "ReportDate"),
+    }
+    rendered = builder.render_analytics_pages(tmp_path, model)
+    assert rendered == [page.name for page in builder.analytics.pages()]
+    assert "AxOpsWatermarks" in rendered
+    watermark = (tmp_path / "pages" / "AxOpsWatermarks" / "visuals").glob("*/visual.json")
+    assert any("IngestionWatermark" in path.read_text(encoding="utf-8") for path in watermark)
+
+
+def test_operations_pages_are_skipped_without_operational_snapshots(tmp_path: Path) -> None:
+    model = _analytics_model(tmp_path, with_operations=False)
+    rendered = builder.render_analytics_pages(tmp_path, model)
+    assert rendered and not any(name.startswith("AxOps") for name in rendered)
+    assert not any("Ops" in measure["name"] or "Watermark" in measure["name"]
+                   for table in model["model"]["tables"] for measure in table.get("measures", [])
+                   if measure["name"].startswith("AX "))
+
+
+def test_operational_export_maps_null_sentinel_and_rejects_drift(monkeypatch: pytest.MonkeyPatch) -> None:
+    table = builder.analytics.OPS_TABLES[2]
+    header = ",".join(name for name, _ in table.columns)
+    row = ",".join(["x"] * (len(table.columns) - 1) + [builder.analytics.OPS_NULL])
+
+    class Result:
+        returncode, stderr = 0, ""
+        stdout = f"{header}\n{row}\n"
+
+    monkeypatch.setattr(builder.analytics.subprocess, "run", lambda *args, **kwargs: Result)
+    assert builder.analytics.fetch_ops_table(table, "pg")[0][-1] is None
+    Result.stdout = "unexpected\n"
+    with pytest.raises(ValueError, match="Unexpected operational columns"):
+        builder.analytics.fetch_ops_table(table, "pg")

@@ -32,7 +32,7 @@ from pipelines.common.db import get_connection
 # table pair.
 _HEADER_ONLY_STAGES = {"master", "batch"}
 
-_VALID_STATUSES = {"RUNNING", "SUCCESS", "FAILED"}
+_VALID_STATUSES = {"RUNNING", "SUCCESS", "PARTIAL", "FAILED"}
 
 
 def _table(stage: str, suffix: str = "") -> str:
@@ -175,6 +175,26 @@ class StageRunLogger:
                     details_json,
                 ),
             )
+
+    def summarize_units(self) -> dict[str, int]:
+        """Return FAILED, EMPTY, and SUCCESS unit counts for this run."""
+        if self.stage in _HEADER_ONLY_STAGES:
+            return {"FAILED": 0, "EMPTY": 0, "SUCCESS": 0}
+        table = _table(self.stage, "_detail")
+        with get_connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                f"""
+                SELECT
+                    COALESCE(SUM(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN status = 'SUCCESS' AND COALESCE(rows, 0) = 0 THEN 1 ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN status = 'SUCCESS' AND COALESCE(rows, 0) > 0 THEN 1 ELSE 0 END), 0)
+                FROM {table}
+                WHERE run_id = %s
+                """,
+                (self.run_id,),
+            )
+            failed, empty, success = cur.fetchone()
+        return {"FAILED": int(failed), "EMPTY": int(empty), "SUCCESS": int(success)}
 
 
 @contextmanager

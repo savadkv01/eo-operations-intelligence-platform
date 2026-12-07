@@ -44,7 +44,7 @@ def validate(folder: Path, online: bool = True) -> dict[str, int]:
         raise ValueError("Page order references a missing page")
     for path in pages.rglob("visual.json"):
         document = json.loads(path.read_text(encoding="utf-8"))
-        for role in document["visual"]["query"]["queryState"].values():
+        for role in document["visual"].get("query", {}).get("queryState", {}).values():
             for projection in role["projections"]:
                 kind = "Measure" if "Measure" in projection["field"] else "Column"
                 expression = projection["field"][kind]

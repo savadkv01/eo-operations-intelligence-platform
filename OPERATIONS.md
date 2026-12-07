@@ -280,6 +280,7 @@ the repo, installs the ingestion + pipelines runtime deps (incl. `psycopg2`, `du
 | --- | --- | --- | --- |
 | `ingest_nasa_power` / `ingest_nasa_firms` / `ingest_openaq` / `ingest_tropomi` / `ingest_modis_aod` | One EO/environment API connector → Bronze/MinIO | **in-process** in the Airflow container | **Manual only** |
 | `ingest_gee_sentinel2` | Sentinel-2 scenes and indices → Bronze/MinIO | **in-process** in the Airflow container | **Manual only** |
+| `ingest_metar` | Experimental IEM METAR → Bronze; station representativeness and label suitability are not yet verified | **in-process** in the Airflow container | **Manual only** |
 | `transformation_medallion_batch` | 9× Bronze→Silver (EO + climate, Spark, run **sequentially**) → 12-mart Gold lakehouse (Spark → `s3://gold`) → Gold dbt demonstrator | **dispatched into `spark-master`** via `docker exec` | **Manual only** |
 | `platform_batch_pipeline` | Full batch track: ingestion (every in-scope source) → transformation (9 Silver + 12 Gold marts + dbt demonstrator) → serving (dbt build) → bi (Superset dataset refresh). Logs run/row metrics to `metadata.*` — see [§14](#14-airflow-orchestrated-pipelines--run-logging-pipelines) | Mixed: ingestion + bi in-process, transformation + serving via `docker exec` | **Manual only** |
 | `platform_streaming_pipeline` | Bounded FIRMS stream: live or deterministic replay → Bronze raw-consume → validation/DLQ → one-hour event-time AOI aggregates in Silver | Mixed (in-process + `docker exec`) | **Manual only** |
@@ -294,6 +295,91 @@ Steps:
    or the `platform_master_pipeline` from the UI or with
    `airflow dags trigger <dag_id>`.
 3. Watch progress in **Grid/Graph**; task logs are in the UI (and the `airflow-logs` volume).
+
+### On-demand climate refresh
+
+Scheduled climate refresh is intentionally not enabled in the current phase.
+When Bronze climate sources need to reach Silver, Gold, serving, or Feast, trigger
+the refresh manually:
+
+```powershell
+docker compose @ALL exec airflow airflow dags trigger platform_batch_pipeline
+```
+
+Operator procedure:
+
+1. Confirm `spark-master` is healthy.
+2. Trigger `platform_batch_pipeline`.
+3. Wait for ingestion, transformation, serving, and BI tasks to finish.
+4. Use the returned `dag_run_id` to verify:
+   - ingestion, transformation, serving, and batch headers are not `RUNNING`;
+   - source units are `SUCCESS` or have an evidence-backed availability class;
+   - serving dbt has passed all configured contract tests (129 in the
+     2026-12-06 EVI rebuild).
+5. Trigger `feature_store_materialization` only as a separate manual step after
+   the batch run succeeds and the relevant readiness entry permits materialization.
+
+Do not enable `transformation_medallion_batch`, `feature_store_materialization`,
+or a calendar schedule merely to compensate for missing source data. Operators
+must record each manual run and its evidence.
+
+After deploying the PM grade-specific serving definition, rebuild Silver air
+quality and Gold before the serving dbt build; the previous Gold schema does not
+contain the new columns. Unknown historical monitor status remains unclassified.
+Do not use the experimental METAR DAG for label production until station and
+coverage checks are complete.
+
+The on-demand `ingest_metar` DAG accepts `date_from` and `date_to` in its
+trigger configuration as UTC dates, inclusive start and exclusive end. Supply
+both or neither; the default is the previous two UTC days. Each request is
+limited to 366 days, so multi-year histories require separate triggers.
+Empty or capped AOI responses fail the task rather than certify coverage.
+These DAG tasks do not yet provide complete DG-0 stage lineage. The
+`surface_obs` climate Silver job is experimental and is not included in the
+standard batch DAG. It fails before overwriting Silver if any METAR row is
+rejected. Its request AOI is not proof of historical station representativeness;
+negative dust labels and production materialization remain blocked.
+
+The independent dust observation mart is an unapproved, in-memory candidate
+when `surface_obs` is explicitly supplied to the pure Gold builder; the
+standard Spark job does not publish it. UTC calendar-day label candidates do
+not establish a 6–48-hour forecast horizon. Station-buffer AOD profiling is
+also experimental and has no verified live backfill. Do not treat either as
+an approved training dataset.
+
+Station-buffer history is written under a **separate** `MODIS_AOD_STATION`
+Bronze source, never into the AOI-average `MODIS_AOD` source. The manual
+backfill can be resumed with the same run ID, AOI, dates and chunk size; it
+retains an OpenAQ metadata snapshot and skips already-landed chunks:
+
+```powershell
+docker exec -w /opt/airflow/repo space-platform-airflow-1 `
+  python -m ingestion.scripts.station_aod_backfill `
+  --aoi IN-DEL-NCR --start 2025-11-20 --end 2026-12-05 `
+  --run-id manual_station_aod_20261206
+```
+
+Coordinates and monitor status are current OpenAQ metadata, not proof of
+historical location or certified instrument grade. Chunk completion alone is
+not the PM/AOD readiness gate. The standard pipeline does not yet transform
+or materialize these station-buffer records.
+
+Thermal baseline preparation is offline only. Production Gold still rejects
+thermal input without independently reviewed baselines, and live OISST
+acquisition remains disabled. See the
+[thermal baseline contract](docs/source-data-analysis/dg5-thermal-baseline-contract.md).
+
+Before deploying the new Feast sync/materialization audit code, apply the
+idempotent [feature-source SQL](feature_store/sql/01-feature-sources.sql)
+to the intended feature-store database under the normal migration procedure.
+It creates `feast.feature_lineage_event`. Its observed build IDs are
+unverified candidates, not authoritative Bronze-to-Feast lineage; immutable
+Gold identity and sync-to-materialization linkage are still required.
+
+Thermal observations are not integrated. If attributed LST or SST observations
+reach the climate Gold builder, it now fails explicitly instead of deriving an
+anomaly from the evaluation observations. Independent versioned baselines and
+point-in-time controls are still required.
 
 Batch sources and FIRMS streaming replay use independent successful-window
 watermarks with source-specific overlap at inclusive UTC date granularity.

@@ -89,6 +89,21 @@ def test_failed_sources_maps_result_keys_to_plan_sources():
     assert failed_sources(results) == ["ndwi", "openaq"]
 
 
+def test_evi_is_ingested_and_failed_chunks_retry_evi(monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        regional_ingest, "run_connector_to_bronze",
+        lambda connector, **kwargs: calls.append(kwargs) or {"records": 1},
+    )
+    results = regional_ingest.ingest_region(
+        "INDIA", date(2026, 1, 1), date(2026, 1, 2), sources=("evi",)
+    )
+    assert set(results) == {"SENTINELHUB_STATS:EVI:IN-PB-HR"}
+    assert calls[0]["index"] == "EVI"
+    assert calls[0]["bbox"] == settings.climate.bbox("IN-PB-HR")
+    assert failed_sources({"SENTINELHUB_STATS:EVI:IN-PB-HR": {"error": "failed"}}) == ["evi"]
+
+
 def test_ingest_region_uses_per_source_window_and_scales_openaq_pages(monkeypatch):
     aoi = next(
         plan["openaq"][0] for plan in settings.climate.region_sources.values()
@@ -160,6 +175,25 @@ def test_chunked_backfill_keeps_capped_sources_incomplete(tmp_path, monkeypatch)
     assert result["partial"] == 1
     assert chunk["failed_sources"] == ["openaq"]
     assert "monitor locations were capped" in chunk["errors"]["OPENAQ:IN-PB-HR"]
+
+
+def test_empty_evi_chunk_remains_unverified_and_is_retried(tmp_path):
+    state = tmp_path / "evi.json"
+    calls = []
+
+    def fake_ingest(*_args, **kwargs):
+        calls.append(kwargs["sources"])
+        return {"SENTINELHUB_STATS:EVI:IN-PB-HR": {"records": 0 if len(calls) == 1 else 1}}
+
+    kwargs = dict(chunk_days=30, sources=("evi",), state_path=state, ingest=fake_ingest)
+    first = run_chunked_backfill("INDIA", date(2026, 1, 1), date(2026, 1, 30), **kwargs)
+    chunk = next(iter(json.loads(state.read_text(encoding="utf-8"))["chunks"].values()))
+    assert first["partial"] == 1
+    assert chunk["failed_sources"] == ["evi"]
+    assert "coverage not verified" in chunk["errors"]["SENTINELHUB_STATS:EVI:IN-PB-HR"]
+    second = run_chunked_backfill("INDIA", date(2026, 1, 1), date(2026, 1, 30), **kwargs)
+    assert second["completed"] == 1
+    assert calls == [("evi",), ("evi",)]
 
 
 def test_firms_backfill_boxes_use_plan_or_every_region_aoi():

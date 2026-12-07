@@ -30,7 +30,9 @@ Because all IN-scope sources use the tabular / statistical-API pattern (Strategy
 - **Unit harmonization is the top driver.** Air-quality blending must keep raw + canonical columns and must never equate TROPOMI column density with OpenAQ surface concentration without an explicit documented step.
 - **Server-side AOI aggregation lowers spatial complexity.** TROPOMI/AOD aggregation happens server-side in Google Earth Engine (`reduceRegion` mean/min/max/stdDev per AOI), so no local raster reduction is needed — a key reason it stays Strategy A / Medium rather than High.
 - **AOD cross-sensor consistency.** MODIS and VIIRS AOD are not identical; harmonize or keep sensor as a dimension; apply desert bright-surface handling.
-- **Desertification needs history.** The only derived indicator above Low — it requires a multi-year NDVI slope co-fitted with LST, so it depends on the historical archive already ingested.
+- **Desertification needs history.** The proposed multi-year NDVI/LST analysis
+  depends on thermal history and independent baselines that are not yet
+  integrated; it is not established by the current product.
 - **No High-complexity IN-scope sources.** All High-complexity atmospheric work (NetCDF reanalysis, geostationary rasters) is deferred by scope — see [`09-climate-mvp-and-deferred.md`](./09-climate-mvp-and-deferred.md).
 
 ## Effort Summary

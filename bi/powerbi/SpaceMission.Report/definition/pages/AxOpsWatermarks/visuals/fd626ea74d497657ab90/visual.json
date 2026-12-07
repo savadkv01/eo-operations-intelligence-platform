@@ -1,0 +1,334 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "fd626ea74d497657ab90",
+  "position": {
+    "x": 24.0,
+    "y": 550.0,
+    "width": 1220.0,
+    "height": 420,
+    "z": 12,
+    "tabOrder": 12
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "source"
+                }
+              },
+              "queryRef": "IngestionWatermark.source",
+              "nativeQueryRef": "source",
+              "displayName": "Source"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "scope"
+                }
+              },
+              "queryRef": "IngestionWatermark.scope",
+              "nativeQueryRef": "scope",
+              "displayName": "Scope"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "last_window_start"
+                }
+              },
+              "queryRef": "IngestionWatermark.last_window_start",
+              "nativeQueryRef": "last_window_start",
+              "displayName": "Window start"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "last_window_end"
+                }
+              },
+              "queryRef": "IngestionWatermark.last_window_end",
+              "nativeQueryRef": "last_window_end",
+              "displayName": "Window end"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "last_successful_utc"
+                }
+              },
+              "queryRef": "IngestionWatermark.last_successful_utc",
+              "nativeQueryRef": "last_successful_utc",
+              "displayName": "Last success UTC"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "hours_since_success"
+                }
+              },
+              "queryRef": "IngestionWatermark.hours_since_success",
+              "nativeQueryRef": "hours_since_success",
+              "displayName": "Hours since"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "data_lag_days"
+                }
+              },
+              "queryRef": "IngestionWatermark.data_lag_days",
+              "nativeQueryRef": "data_lag_days",
+              "displayName": "Lag (d)"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "expected_lag_days"
+                }
+              },
+              "queryRef": "IngestionWatermark.expected_lag_days",
+              "nativeQueryRef": "expected_lag_days",
+              "displayName": "SLA (d)"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "freshness_status"
+                }
+              },
+              "queryRef": "IngestionWatermark.freshness_status",
+              "nativeQueryRef": "freshness_status",
+              "displayName": "Freshness"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "last_attempt_status"
+                }
+              },
+              "queryRef": "IngestionWatermark.last_attempt_status",
+              "nativeQueryRef": "last_attempt_status",
+              "displayName": "Last attempt"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "last_attempt_utc"
+                }
+              },
+              "queryRef": "IngestionWatermark.last_attempt_utc",
+              "nativeQueryRef": "last_attempt_utc",
+              "displayName": "Last attempt UTC"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "last_attempt_rows"
+                }
+              },
+              "queryRef": "IngestionWatermark.last_attempt_rows",
+              "nativeQueryRef": "last_attempt_rows",
+              "displayName": "Rows"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "attempts"
+                }
+              },
+              "queryRef": "IngestionWatermark.attempts",
+              "nativeQueryRef": "attempts",
+              "displayName": "Attempts"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "failed_attempts"
+                }
+              },
+              "queryRef": "IngestionWatermark.failed_attempts",
+              "nativeQueryRef": "failed_attempts",
+              "displayName": "Failed"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "last_run_id"
+                }
+              },
+              "queryRef": "IngestionWatermark.last_run_id",
+              "nativeQueryRef": "last_run_id",
+              "displayName": "Last run id"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "last_error"
+                }
+              },
+              "queryRef": "IngestionWatermark.last_error",
+              "nativeQueryRef": "last_error",
+              "displayName": "Last error"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "IngestionWatermark"
+                  }
+                },
+                "Property": "data_lag_days"
+              }
+            },
+            "direction": "Descending"
+          }
+        ]
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Watermark detail per source unit (sorted by data lag)'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            },
+            "transparency": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

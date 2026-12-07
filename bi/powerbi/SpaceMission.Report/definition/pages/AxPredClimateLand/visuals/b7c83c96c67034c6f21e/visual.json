@@ -1,0 +1,227 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "b7c83c96c67034c6f21e",
+  "position": {
+    "x": 640.0,
+    "y": 590.0,
+    "width": 604.0,
+    "height": 330,
+    "z": 12,
+    "tabOrder": 12
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "vegetation_health_daily"
+                    }
+                  },
+                  "Property": "aoi_name"
+                }
+              },
+              "queryRef": "vegetation_health_daily.aoi_name",
+              "nativeQueryRef": "aoi_name",
+              "displayName": "AOI"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "vegetation_health_daily"
+                    }
+                  },
+                  "Property": "region"
+                }
+              },
+              "queryRef": "vegetation_health_daily.region",
+              "nativeQueryRef": "region",
+              "displayName": "Region"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "vegetation_health_daily"
+                    }
+                  },
+                  "Property": "AX NDVI last observed date"
+                }
+              },
+              "queryRef": "vegetation_health_daily.AX NDVI last observed date",
+              "nativeQueryRef": "AX NDVI last observed date",
+              "displayName": "Last observed"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "vegetation_health_daily"
+                    }
+                  },
+                  "Property": "AX NDVI latest z-score"
+                }
+              },
+              "queryRef": "vegetation_health_daily.AX NDVI latest z-score",
+              "nativeQueryRef": "AX NDVI latest z-score",
+              "displayName": "Latest z-score"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "vegetation_health_daily"
+                    }
+                  },
+                  "Property": "AX NDVI last 30 days"
+                }
+              },
+              "queryRef": "vegetation_health_daily.AX NDVI last 30 days",
+              "nativeQueryRef": "AX NDVI last 30 days",
+              "displayName": "Last 30 days"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "vegetation_health_daily"
+                    }
+                  },
+                  "Property": "AX NDVI change vs prior 30 days"
+                }
+              },
+              "queryRef": "vegetation_health_daily.AX NDVI change vs prior 30 days",
+              "nativeQueryRef": "AX NDVI change vs prior 30 days",
+              "displayName": "vs prior 30 days"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "vegetation_health_daily"
+                    }
+                  },
+                  "Property": "AX NDVI slope per day"
+                }
+              },
+              "queryRef": "vegetation_health_daily.AX NDVI slope per day",
+              "nativeQueryRef": "AX NDVI slope per day",
+              "displayName": "Slope / day"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "vegetation_health_daily"
+                    }
+                  },
+                  "Property": "AX NDVI trend R2"
+                }
+              },
+              "queryRef": "vegetation_health_daily.AX NDVI trend R2",
+              "nativeQueryRef": "AX NDVI trend R2",
+              "displayName": "R2"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "vegetation_health_daily"
+                    }
+                  },
+                  "Property": "AX NDVI trend direction"
+                }
+              },
+              "queryRef": "vegetation_health_daily.AX NDVI trend direction",
+              "nativeQueryRef": "AX NDVI trend direction",
+              "displayName": "Trend"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "vegetation_health_daily"
+                    }
+                  },
+                  "Property": "AX NDVI next 7 days"
+                }
+              },
+              "queryRef": "vegetation_health_daily.AX NDVI next 7 days",
+              "nativeQueryRef": "AX NDVI next 7 days",
+              "displayName": "Projected +7d"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'NDVI outlook and anomaly watchlist by AOI (|z| >= 2 = anomaly)'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            },
+            "transparency": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

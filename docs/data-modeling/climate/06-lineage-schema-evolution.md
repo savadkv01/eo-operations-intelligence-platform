@@ -64,7 +64,9 @@ flowchart LR
 
 - **Air quality** fuses surface (`obs_air_quality`) and column (`obs_atmos_column`) on `aoi_id` + `stat_date` — kept in separate Silver entities (semantic guard: column ≠ surface).
 - **Dust** joins `obs_aerosol` with existing NASA POWER wind for transport context; no new ingest for wind.
-- **Climate indicators** and **vegetation health** derive entirely from **already-ingested** Silver (`obs_index`, LST, SST, GFW) — the derived marts add **zero connectors** (Phase 5b [`03-derived-indicators.md`](../../source-data-analysis/climate/03-derived-indicators.md)).
+- **Climate indicators** and **vegetation health** use available spectral
+  Silver observations. Thermal ingestion and independently versioned baselines
+  remain planned; scene metadata is not a thermal measurement.
 
 ## Schema-Evolution Strategy
 
@@ -82,10 +84,12 @@ flowchart LR
 ## Reproducibility
 
 - **Full replay:** Silver and Gold rebuild from Bronze because every Bronze record carries `_checksum` + `_batch_id` + `_source_uri` (envelope provenance). Re-running Silver cleaners then the Gold builder reproduces byte-identical marts for a fixed Bronze snapshot.
-- **Derived marts:** `fact_climate_indicator_daily` / `fact_vegetation_health_daily` rebuild from existing Silver (`obs_index`, LST, SST, GFW) — no re-ingest needed; only recompute.
+- **Derived marts:** existing spectral inputs can be rebuilt from Silver;
+  thermal outputs additionally require verified observations and baselines.
 - **Empty-partition safety:** marts with no rows for an AOI-day write a schema-only Parquet part (existing convention) so serving httpfs globs always resolve.
 - **AOI seed versioning:** `dim_aoi` is a single versioned seed; a mart rebuild pins the AOI seed version used, keeping point-in-polygon assignments deterministic.
-- **Baseline stability:** LST/SST anomaly baselines are computed from a fixed climatology window recorded alongside the mart, so anomalies are reproducible.
+- **Baseline stability:** fixed, versioned LST/SST climatologies and their
+  lineage are required but not yet operationally verified.
 
 ## Cross References
 

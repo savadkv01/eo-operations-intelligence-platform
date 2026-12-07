@@ -6,11 +6,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 from typing import Any
+from uuid import uuid4
 
 from feast import FeatureStore
 
 from feature_store.database import connect
-from feature_store.materialize.gold_sync import CLIMATE_VIEW_SPECS
+from feature_store.materialize.gold_sync import CLIMATE_VIEW_SPECS, _record_lineage
 from feature_store.readiness import FEATURE_READINESS, may_materialize
 
 REPO_PATH = Path(
@@ -33,6 +34,25 @@ class MaterializationResult:
     status: str
     rows_available: int
     detail: str
+    event_id: str | None = None
+    serving_run_id: str | None = None
+    lineage_status: str = "unknown"
+
+
+def _record_result(
+    result: MaterializationResult, *, event_id: str | None = None,
+) -> MaterializationResult:
+    result = MaterializationResult(
+        result.view, result.status, result.rows_available, result.detail,
+        event_id=event_id or uuid4().hex,
+    )
+    with connect() as connection:
+        _record_lineage(
+            connection, event_id=result.event_id, operation="materialize",
+            view=result.view, source=f"feast.{_view_table(result.view)}",
+            status=result.status, rows=result.rows_available, detail=result.detail,
+        )
+    return result
 
 
 def _view_table(view_name: str) -> str:
@@ -111,51 +131,61 @@ def materialize_eligible(
             allow_restricted=allow_restricted,
         ):
             results.append(
-                MaterializationResult(
-                    view=view.name,
-                    status="blocked",
-                    rows_available=0,
+                _record_result(MaterializationResult(
+                    view=view.name, status="blocked", rows_available=0,
                     detail=readiness.blocker,
-                )
+                ))
             )
             continue
 
-        rows_available, source_start, source_end = _source_window(
-            view.name,
-            readiness.status,
-            latest_per_entity=view.name in _LATEST_PER_ENTITY_VIEWS,
-        )
+        event_id = uuid4().hex
+        _record_result(MaterializationResult(
+            view.name, "started", 0, "Materialization attempt started; completion is unknown.",
+        ), event_id=event_id)
+        try:
+            rows_available, source_start, source_end = _source_window(
+                view.name,
+                readiness.status,
+                latest_per_entity=view.name in _LATEST_PER_ENTITY_VIEWS,
+            )
+        except Exception as exc:
+            _record_result(MaterializationResult(
+                view.name, "failed", 0, f"Source query failed: {type(exc).__name__}",
+            ), event_id=event_id)
+            raise
         if not rows_available:
             results.append(
-                MaterializationResult(
-                    view=view.name,
-                    status="no_data",
-                    rows_available=0,
+                _record_result(MaterializationResult(
+                    view=view.name, status="no_data", rows_available=0,
                     detail="No eligible source rows exist; no materialization was attempted.",
-                )
+                ), event_id=event_id)
             )
             continue
 
-        if incremental and view.name not in _LATEST_PER_ENTITY_VIEWS:
-            store.materialize_incremental(
-                end_date=end_date or datetime.now(timezone.utc),
-                feature_views=[view.name],
-            )
-        else:
-            # Full-replaced sources need current per-entity event rows; the
-            # incremental event cursor can miss late-published updates.
-            store.materialize(
-                start_date=start_date or source_start,
-                end_date=end_date or max(source_end, datetime.now(timezone.utc)),
-                feature_views=[view.name],
-            )
+        try:
+            if incremental and view.name not in _LATEST_PER_ENTITY_VIEWS:
+                store.materialize_incremental(
+                    end_date=end_date or datetime.now(timezone.utc),
+                    feature_views=[view.name],
+                )
+            else:
+                # Full-replaced sources need current per-entity event rows.
+                store.materialize(
+                    start_date=start_date or source_start,
+                    end_date=end_date or max(source_end, datetime.now(timezone.utc)),
+                    feature_views=[view.name],
+                )
+        except Exception as exc:
+            _record_result(MaterializationResult(
+                view.name, "failed", rows_available,
+                f"Materialization failed: {type(exc).__name__}; online state may be partial.",
+            ), event_id=event_id)
+            raise
         results.append(
-            MaterializationResult(
-                view=view.name,
-                status=readiness.status,
-                rows_available=rows_available,
+            _record_result(MaterializationResult(
+                view=view.name, status=readiness.status, rows_available=rows_available,
                 detail="Materialized within the declared readiness scope.",
-            )
+            ), event_id=event_id)
         )
     return results
 

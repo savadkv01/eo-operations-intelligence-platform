@@ -1,0 +1,227 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "e308421e1b3925683009",
+  "position": {
+    "x": 24.0,
+    "y": 590.0,
+    "width": 604.0,
+    "height": 330,
+    "z": 11,
+    "tabOrder": 11
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "climate_indicator_daily"
+                    }
+                  },
+                  "Property": "aoi_name"
+                }
+              },
+              "queryRef": "climate_indicator_daily.aoi_name",
+              "nativeQueryRef": "aoi_name",
+              "displayName": "AOI"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "climate_indicator_daily"
+                    }
+                  },
+                  "Property": "region"
+                }
+              },
+              "queryRef": "climate_indicator_daily.region",
+              "nativeQueryRef": "region",
+              "displayName": "Region"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "climate_indicator_daily"
+                    }
+                  },
+                  "Property": "AX NDWI last observed date"
+                }
+              },
+              "queryRef": "climate_indicator_daily.AX NDWI last observed date",
+              "nativeQueryRef": "AX NDWI last observed date",
+              "displayName": "Last observed"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "climate_indicator_daily"
+                    }
+                  },
+                  "Property": "AX NDWI latest z-score"
+                }
+              },
+              "queryRef": "climate_indicator_daily.AX NDWI latest z-score",
+              "nativeQueryRef": "AX NDWI latest z-score",
+              "displayName": "Latest z-score"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "climate_indicator_daily"
+                    }
+                  },
+                  "Property": "AX NDWI last 30 days"
+                }
+              },
+              "queryRef": "climate_indicator_daily.AX NDWI last 30 days",
+              "nativeQueryRef": "AX NDWI last 30 days",
+              "displayName": "Last 30 days"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "climate_indicator_daily"
+                    }
+                  },
+                  "Property": "AX NDWI change vs prior 30 days"
+                }
+              },
+              "queryRef": "climate_indicator_daily.AX NDWI change vs prior 30 days",
+              "nativeQueryRef": "AX NDWI change vs prior 30 days",
+              "displayName": "vs prior 30 days"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "climate_indicator_daily"
+                    }
+                  },
+                  "Property": "AX NDWI slope per day"
+                }
+              },
+              "queryRef": "climate_indicator_daily.AX NDWI slope per day",
+              "nativeQueryRef": "AX NDWI slope per day",
+              "displayName": "Slope / day"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "climate_indicator_daily"
+                    }
+                  },
+                  "Property": "AX NDWI trend R2"
+                }
+              },
+              "queryRef": "climate_indicator_daily.AX NDWI trend R2",
+              "nativeQueryRef": "AX NDWI trend R2",
+              "displayName": "R2"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "climate_indicator_daily"
+                    }
+                  },
+                  "Property": "AX NDWI trend direction"
+                }
+              },
+              "queryRef": "climate_indicator_daily.AX NDWI trend direction",
+              "nativeQueryRef": "AX NDWI trend direction",
+              "displayName": "Trend"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "climate_indicator_daily"
+                    }
+                  },
+                  "Property": "AX NDWI next 7 days"
+                }
+              },
+              "queryRef": "climate_indicator_daily.AX NDWI next 7 days",
+              "nativeQueryRef": "AX NDWI next 7 days",
+              "displayName": "Projected +7d"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'NDWI outlook and anomaly watchlist by AOI (|z| >= 2 = anomaly)'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            },
+            "transparency": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

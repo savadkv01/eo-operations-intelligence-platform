@@ -14,7 +14,11 @@ from feature_store.readiness import FEATURE_READINESS, may_materialize
 def test_readiness_blocks_unreconciled_and_empty_domains():
     assert FEATURE_READINESS["wildfire_aoi_daily"].status == "restricted"
     assert FEATURE_READINESS["spectral_index_daily"].status == "blocked"
-    assert "zero rows" in FEATURE_READINESS["spectral_index_daily"].blocker
+    assert FEATURE_READINESS["spectral_index_daily"].use == "not_available"
+    assert not may_materialize(
+        FEATURE_READINESS["spectral_index_daily"].status,
+        allow_restricted=True,
+    )
     assert not may_materialize(
         FEATURE_READINESS["wildfire_aoi_daily"].status,
         allow_restricted=False,

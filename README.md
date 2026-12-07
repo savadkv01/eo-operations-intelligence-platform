@@ -23,7 +23,7 @@ Phase numbering aligns with the authored phase prompts in [.github/prompts/](.gi
 | 11 | Serving Layer | ✅ Complete |
 | 12 | Business Intelligence (BI) | ✅ Complete |
 | 13 | Feature Store | ✅ Complete |
-| 14 | Machine Learning | 🔜 Upcoming |
+| 14 | Machine Learning | ✅ Implemented |
 | 15 | RAG (LLM Retrieval) | 🔜 Upcoming |
 | 16 | Platform API | 🔜 Upcoming |
 | 17 | Observability | 🔜 Upcoming |
@@ -54,7 +54,7 @@ Data-trust and coverage work driven by the [end-to-end validation](docs/validati
 | Pipeline reliability | Ingestion caps are logged as `coverage = capped`; dbt steps run with `--no-partial-parse` after a stale cache silently skipped tests. | [OPERATIONS.md](OPERATIONS.md) |
 | Domain remediation (Nov 15) | UAE-GULF AOIs redrawn as a non-overlapping reporting partition with EMS footprints as never-summed overlays (rollups no longer double count); gas flares classified as persistent heat sources and excluded from wildfire KPIs; flood flags use a JRC GSW + ESA WorldCover permanent-water mask; MAIAC aerosol type separates smoke from dust; OpenAQ pages newest-first with sensor plausibility QA; FIRMS daily window covers 2 days; fire freshness objective set to 24 h. | [ADR-12](docs/data-modeling/17-adr.md), [Domain analysis + remediation](docs/validation/2026-11-15-full-e2e-domain-analysis.md) |
 
-**Known open items:** EMS uploads do not reach Silver (the in-repo AOI seed is the reference); warming and desertification stay `not_evaluated` until an LST source is ingested.
+**Known open items:** EMS uploads do not reach Silver (the in-repo AOI seed is the reference); warming and desertification stay `not_evaluated` until an LST source is ingested. Scheduled climate refresh is deferred; refresh Bronze→Silver→Gold→serving through the manually triggered `platform_batch_pipeline` run as documented in `OPERATIONS.md`.
 
 Space Situational Awareness (SSA) research and simulation assets have been
 transferred to a separate project. This repository's active scope is Earth

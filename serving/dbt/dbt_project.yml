@@ -15,7 +15,10 @@ test-paths: ["tests"]
 macro-paths: ["macros"]
 
 on-run-start:
+  - "{{ start_build_lineage() }}"
   - "{{ register_gold_sources() }}"
+on-run-end:
+  - "{{ write_build_manifest() }}"
 
 target-path: "target"
 clean-targets:

@@ -1,0 +1,18 @@
+experiment:
+  name: eo_wildfire_screening
+  task: classification
+  label_column: label
+  time_column: event_timestamp
+  validation_fraction: 0.2
+  seed: 14
+readiness:
+  allowed_statuses: [restricted]
+  blocked_views: []
+acceptance:
+  f1: 0.60
+  recall: 0.70
+data:
+  input: ml/data/example-training.parquet
+registry:
+  directory: ml/models/base
+  stage: Staging

@@ -17,8 +17,12 @@ from ingestion.batch.ingest_task import run_connector_to_bronze
 from ingestion.config.settings import settings
 from pipelines.common.watermarks import record_successful_window, resolve_dag_window
 
-# UAE-GULF primary + dust-corridor AOIs from the region source plan (ADR-12).
-AOIS = list(settings.climate.region_sources["UAE-GULF"]["aod"])
+# Ordered union of all region AOD plans. IN-PB-HR and IN-MUM are kept in the
+# schedule so India PM/AOD pairs refresh alongside their daily training data.
+AOIS = list(dict.fromkeys(
+    settings.climate.region_sources["UAE-GULF"]["aod"]
+    + settings.climate.region_sources["INDIA"]["aod"]
+))
 
 
 def _ingest(aoi_id: str, **context) -> dict:

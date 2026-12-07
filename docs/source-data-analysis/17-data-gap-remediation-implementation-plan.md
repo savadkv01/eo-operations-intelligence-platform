@@ -16,9 +16,9 @@ start only after its work packages in Section 6 pass their exit gates:
 | Phase 14b use case | Required work packages | Current status |
 |---|---|---|
 | AOD → PM2.5 regression | DG-0, DG-1, DG-2, DG-6 | **Blocked:** two pairable sites, one using low-cost sensors only |
-| Dust event forecast (6–48 h) | DG-0, DG-1, DG-3, DG-6 | **Blocked:** no independent labels; 4 product-derived positives |
-| Heatwave / LST-anomaly forecast | DG-0, DG-5, DG-6 | **Blocked:** LST/SST not ingested; no baseline |
-| Vegetation features (EVI) | DG-4, DG-6 | **Restricted:** NDVI only; EVI not implemented |
+| Dust event forecast (6–48 h) | DG-0, DG-1, DG-3, DG-6 | **Blocked:** no approved independent labels; 4 product-derived positives |
+| Heatwave / LST-anomaly forecast | DG-0, DG-5, DG-6 | **Blocked:** no verified operational LST/SST and independent baseline |
+| Vegetation features (EVI) | DG-4, DG-6 | **Restricted:** EVI backfilled for IN-PB-HR with sparse coverage |
 | AOD → PM10 regression | DG-2 | **Blocked for UAE:** no PM10 source; India only after DG-2 |
 
 This document authorizes no Phase 14 model work. Each work package must be
@@ -30,7 +30,7 @@ store, or orchestration). Existing readiness gates remain in force.
 | Gap (reported) | Live evidence (2026-11-21) | Verdict | Root cause |
 |---|---|---|---|
 | **Stale Indian AOD** | Serving and **Bronze** `MODIS_AOD` both end at **2026-11-15** for IN-DEL-NCR, IN-GUJ-COAST, IN-PB-HR, and IN-THAR. All six UAE-Gulf AOIs reach 2026-11-18. `ingest_modis_aod` ran successfully on 11-19 and 11-20. | **Confirmed — ingestion gap** | [`modis_aod_ingest_dag.py`](../../ingestion/batch/dags/modis_aod_ingest_dag.py) selects only `region_sources["UAE-GULF"]["aod"]`; India relies on the manually triggered regional driver. |
-| *(new)* Scheduled data does not reach serving | `transformation_medallion_batch` and `feature_store_materialization` are **paused** in Airflow. | **New gap** | Daily ingestion lands in Bronze, but no scheduled Silver → Gold → serving → Feast refresh runs. Fixing ingestion alone will not refresh features. |
+| *(new)* Automated refresh does not reach serving | `transformation_medallion_batch` and `feature_store_materialization` are **paused** in Airflow. | **Accepted interim limitation** | Scheduled refresh is not available for the current phase. The on-demand `platform_batch_pipeline` is the verified refresh path from Bronze through serving. |
 | *(new)* GEE transient failures | In run `manual__2026-11-20_e2e_backfill`, `MODIS_AOD` failed for AOI-ARABIA-E, AOI-IRAN, and AOI-IRAQ, and `SENTINELHUB_STATS` failed for AOI-DXB NDVI/NDWI, with `oauth2.googleapis.com` / `earthengine.googleapis.com` connection errors. | **New gap** | [`gee.py`](../../ingestion/api/gee.py) and [`gee_aod.py`](../../ingestion/api/gee_aod.py) call `getInfo()` without retry/backoff. |
 | **Batch reports success despite source failures** | The same run records **8 FAILED units** (GEE, OAuth, and GFW AOI-GULF) and 1 zero-row unit (`OPENAQ:AOI-AUH`), but `metadata.batch_run` is `SUCCESS`. | **Confirmed** | [`batch_pipeline_dag.py`](../../pipelines/dags/batch_pipeline_dag.py) `_run_ingestion` always calls `logger.finish(status="SUCCESS")`. |
 | **Dust labels not trainable** | 3,536 rows; **4 positives** (AOI-IRAN 1, IN-GUJ-COAST 3); IN-DEL-NCR never positive despite AOD up to 3.94. `uv_aerosol_index_mean` is populated in 1,008/3,536 rows. | **Confirmed** | `dust_flag` is a rule on the same AOD/aerosol-type inputs; no independent observation source exists. |
@@ -86,7 +86,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    DG0[DG-0 Run lineage + source-outcome gates] --> DG1[DG-1 Scheduled AOD freshness + GEE retry]
+    DG0[DG-0 Run lineage + source-outcome gates] --> DG1[DG-1 On-demand AOD freshness + GEE retry]
     DG0 --> DG2[DG-2 OpenAQ coverage, sensor grade, PM pairs]
     DG1 --> DG2
     DG0 --> DG3[DG-3 Independent dust labels - METAR]
@@ -103,7 +103,7 @@ flowchart TD
 | Order | Package | Priority | Estimate (eng-days) | Blocks |
 |---:|---|---|---:|---|
 | 1 | DG-0 Run lineage and source-outcome gates | P0 | 3 | All |
-| 2 | DG-1 Scheduled AOD freshness and GEE resilience | P0 | 2 | PM2.5, dust |
+| 2 | DG-1 On-demand AOD freshness and GEE resilience | P0 | 2 | PM2.5, dust |
 | 3 | DG-2 OpenAQ coverage, sensor grade, and PM pairs | P0 | 4 | PM2.5 |
 | 4 | DG-3 Independent dust labels | P0 | 6 | Dust forecast |
 | 5 | DG-4 EVI acquisition | P1 | 2 | Vegetation features |
@@ -144,26 +144,28 @@ failure → the finalizer closes the header as `FAILED`.
 - `serving._build_manifest.run_id` exists in the PostgreSQL run history and is
   recorded by Feast sync.
 
-### DG-1 — Scheduled AOD freshness and GEE resilience (P0)
+### DG-1 — On-demand AOD freshness and GEE resilience (P0)
 
-**Objective:** Keep all ten AOD AOIs within the 96-hour dust target without
-manual runs, and propagate fresh data automatically to serving and Feast.
+**Objective:** Keep all ten AOD AOIs within the 96-hour dust target through
+operator-triggered refresh, and propagate fresh data to serving and Feast
+on demand. Scheduled automation is deferred for this platform phase.
 
 | # | Task | Files | Change |
 |---|---|---|---|
 | 1.1 | Schedule all AOD AOIs | [`modis_aod_ingest_dag.py`](../../ingestion/batch/dags/modis_aod_ingest_dag.py) | Set `AOIS` to the ordered union of all regions' `aod` plans, plus the DG-2 station AOIs. Keep the 7-day late-arrival look-back and the MAIAC QA mask. |
 | 1.2 | Add GEE retry and backoff | [`gee.py`](../../ingestion/api/gee.py), [`gee_aod.py`](../../ingestion/api/gee_aod.py) | Wrap `ee.Initialize` and `getInfo()` in bounded retries (for example, 4 attempts with exponential backoff and jitter) for `requests` connection errors, HTTP 429/5xx, and `ee.EEException` quota/transient messages. Do not retry authentication denials. |
 | 1.3 | Add a per-AOI freshness check | [`feature_store/quality/climate.py`](../../feature_store/quality/climate.py), [`transformation/readiness.py`](../../transformation/readiness.py) | Calculate the latest qualifying `date_key` for each AOI. Emit `fresh`, `stale`, or `source_unavailable`, and store the result as a `metadata.ingestion_run_detail.details.freshness` entry. |
-| 1.4 | Add a scheduled climate refresh | New `climate_daily_refresh` DAG in `pipelines/dags/` (or enable the existing `transformation_medallion_batch` with a climate-only task group) | Run daily after the ingestion DAGs: Silver `aerosol`, `wind`, `air_quality`, `index` → Gold climate marts → serving `dbt build --select climate` → Feast climate views. Use an `ExternalTaskSensor` or Dataset trigger on the ingestion DAGs, and propagate DG-0 run IDs. |
+| 1.4 | Add an on-demand climate refresh | [`platform_batch_pipeline`](../../pipelines/dags/batch_pipeline_dag.py) and operator procedure | Run manually after Bronze ingestion: Silver `aerosol`, `wind`, `air_quality`, `index` → Gold climate marts → serving dbt build → optional Feast materialization. Propagate the DG-0 run ID and require an explicit operator trigger. No schedule or ExternalTaskSensor is configured. |
 | 1.5 | Run a one-time India top-up | `regional_ingest.py --region INDIA --sources aod --run-id …` | Backfill 2026-11-16 through today, then rebuild through 1.4. |
 
-**Decision — scheduled climate refresh (Task 1.4)**
+**Decision — on-demand climate refresh (Task 1.4)**
 
 | Option | Pros | Cons |
 |---|---|---|
-| **Chosen:** a dedicated `climate_daily_refresh` DAG | Bounded scope; keeps Spark load small on a 16 GB laptop; independently pausable | Adds one more DAG |
-| Unpause `transformation_medallion_batch` | No new code | Rebuilds every domain daily; heavier resource use; was paused for a reason not recorded |
-| Keep manual refresh | No change | Freshness depends on operators; this is the root cause of the current gap |
+| **Chosen:** operator-triggered `platform_batch_pipeline` | Uses the verified full path and existing run lineage; no scheduler dependency | Full-domain run and operator timing |
+| Add a dedicated `climate_daily_refresh` DAG | Bounded scope; independently pausable | Deferred until scheduling is enabled |
+| Unpause `transformation_medallion_batch` | No new code | Rebuilds every domain; heavier resource use |
+| Keep ad hoc scripts without lineage | Least change | Not acceptable for Bronze-to-serving evidence |
 
 **Tests:** extend [`test_modis_aod.py`](../../ingestion/tests/test_modis_aod.py)
 or [`test_gee_aod.py`](../../ingestion/tests/test_gee_aod.py) to assert that
@@ -172,10 +174,11 @@ stop on authentication errors. Add a freshness classification test.
 
 **Exit gate:**
 
-- For three consecutive scheduled days, every AOD AOI is within 96 hours or has
-  an evidence-backed `source_unavailable` status.
-- The Feast `dust_aoi_daily` freshness check passes for India without manual
-  intervention.
+- Before each on-demand operator run, every AOD AOI is measured as within 96
+  hours or as evidence-backed `source_unavailable`.
+- Three consecutive on-demand `platform_batch_pipeline` runs preserve the same
+  gate decision and close with traceable run IDs.
+- Feast materialization is performed only as an explicit manual follow-up.
 
 ### DG-2 — OpenAQ coverage, sensor grade, and AOD/PM pairs (P0 for PM2.5)
 
@@ -198,6 +201,14 @@ transform (`IN_CPCB_NAQI_2014` vs. `US_EPA_PRE2024`), so mixing standards would
 corrupt the target. Low-cost (AirGradient) Dubai data is a separate, labeled
 experiment, because it needs humidity correction before it can be compared with
 reference data.
+
+**Implementation caveat (2026-12-06):** OpenAQ describes `isMonitor` as
+official-monitoring status, not instrument certification. Current
+`reference`/`low_cost` values are provisional proxies for explicit true/false;
+unknown metadata remains null. Instrument-grade validation and owner approval
+are required before treating these proxies as a reference training population.
+The 2026-12-06 manual Silver → Gold → serving rebuild exposed these fields;
+historical rows with missing monitor metadata remain unclassified.
 
 **Proposed PM2.5 readiness gate (domain-owner approval required before
 measurement):**
@@ -238,12 +249,12 @@ evaluate a 6–48-hour forecast.
 | # | Task | Files | Change |
 |---|---|---|---|
 | 3.1 | Confirm source feasibility | `tools/datasource-preflight/sources.py` | Verify IEM station metadata, select stations by AOI bbox containment, and confirm report density and archive depth. Candidate airports must be verified, not assumed; examples include OMDB/OMDW (DXB), VIDP (DEL-NCR), VAAH/VABJ (GUJ), VIAR (PB-HR), VIJO/VIBK (THAR), and ORBI (IRAQ). |
-| 3.2 | Build a METAR connector | New `ingestion/api/iem_metar.py`, new DAG `ingestion/batch/dags/metar_ingest_dag.py` | Run a daily bounded request per station list and land Bronze source `METAR`. Keep raw METAR text, `wxcodes`, `vsby`, `sknt`, and `drct`. Add a backfill mode for multi-year history. |
+| 3.2 | Build a METAR connector | New `ingestion/api/iem_metar.py`, new DAG `ingestion/batch/dags/metar_ingest_dag.py` | Use an operator-triggered bounded request per verified station list and land Bronze source `METAR`. Keep raw METAR text, `wxcodes`, `vsby`, `sknt`, and `drct`. Add a backfill mode for multi-year history. |
 | 3.3 | Add a Silver observation table | `transformation/batch/climate_bronze_to_silver.py` | Create `silver_surface_obs` with the natural key `(station, obs_ts)`, parsed present-weather tokens, visibility in km, and a QC flag. |
 | 3.4 | Add a Gold label mart | `transformation/batch/climate_silver_to_gold.py`, [`gold_lakehouse.py`](../../transformation/batch/gold_lakehouse.py) | Create `fact_dust_observation_daily(aoi_key, date_key, station_count, report_count, dust_report_count, min_visibility_km, dust_observed, label_source, label_version)`. Set `dust_observed` when at least *N* dust-code reports occur with visibility ≤ 5 km. Exclude `HZ` alone, and keep `N` and the visibility threshold configurable and versioned. |
 | 3.5 | Reconcile dust rules | [`fact_dust_event_daily.sql`](../../transformation/dbt/models/climate/fact_dust_event_daily.sql) | Align it with the Python rule (`dust_fraction` first, UV AI fallback), or remove it from the dust path and label it `demonstrator`. Add a parity test in [`test_climate_rules.py`](../../transformation/tests/test_climate_rules.py). |
 | 3.6 | Extend AOD history | `gee_aod.py` server-side time-series mode | For label AOIs, backfill MAIAC AOD for the METAR history window using `ImageCollection.map` + `reduceRegion` with one call per AOI-year instead of one call per day. Bound the backfill to the years needed to meet the label gate. |
-| 3.7 | Build forecast labels | [`feature_store/training/dataset.py`](../../feature_store/training/dataset.py), new label view in `feature_store/feature_repo/climate/` | Define `y = dust_observed` on day t+1 or t+2, with features available at or before the end of day t. This is the daily-grain approximation of the 6–48-hour horizon. Enforce point-in-time joins and use AOD `availability_lag_hours`. |
+| 3.7 | Build forecast labels | [`feature_store/training/dataset.py`](../../feature_store/training/dataset.py), new label view in `feature_store/feature_repo/climate/` | Align observed targets with leakage-safe feature availability. UTC day t+1 or t+2 alone does **not** prove a 6–48-hour horizon; event times or an approved alternative target definition are required. |
 | 3.8 | Profile labels | Profiling script → `docs/validation/` | Report positives by AOI, season, and year; base rate; and agreement with `dust_flag` and UV AI. Agreement is diagnostic only and must not be used as a target. |
 
 **Proposed dust readiness gate (owner approval required):**
@@ -252,6 +263,25 @@ evaluate a 6–48-hour forecast.
   10 in the chronological test window.
 - At least 3 years of history.
 - Labels and features pass a leakage test.
+
+**Source check (2026-12-06):** Official IEM station coordinates place the
+listed candidates inside their respective AOI bounding boxes. Sampled station
+days show variable reporting density; these checks do not establish full
+historical coverage or validate the experimental Silver/Gold label path. See
+the [readiness report](../validation/2026-12-06-pre-ml-readiness.md). The METAR
+DAG is on demand and should not be used for label production until those checks
+are complete.
+
+An experimental `surface_obs` Silver entry point now preserves raw METAR
+fields, missing weather, visibility, and request AOI, and deduplicates by
+station and UTC report time. It is not part of the standard batch. The
+experimental observation helper emits positives or unknown, never negative
+labels without an approved observation-completeness policy. The pure Gold
+builder exposes a separate unapproved candidate mart only when surface
+observations are supplied; it is not written by the standard Spark job.
+Calendar-day alignment produces candidate labels, not a 6–48-hour training
+target. The manual METAR DAG accepts bounded UTC historical windows, but does
+not yet provide complete DG-0 lineage.
 
 If the gate is not met, the dust forecast remains blocked or is formally
 descoped. No synthetic positives are permitted.
@@ -266,7 +296,7 @@ shift and leakage tests in
 | # | Task | Files | Change |
 |---|---|---|---|
 | 4.1 | Add expression-based indices | [`gee_sentinel2.py`](../../ingestion/api/gee_sentinel2.py) | Add `INDEX_EXPRESSIONS = {"EVI": "2.5*(NIR-RED)/(NIR+6*RED-7.5*BLUE+1)"}` using B8, B4, and B2 scaled by 1e-4. Use the existing SCL cloud mask and clamp output to [-1, 1]. Keep `INDEX_BANDS` for normalized differences. |
-| 4.2 | Schedule and plan EVI | [`gee_sentinel2_ingest_dag.py`](../../ingestion/batch/dags/gee_sentinel2_ingest_dag.py), [`regional_ingest.py`](../../ingestion/scripts/regional_ingest.py) (`"SENTINELHUB_STATS:EVI": "evi"`), `settings.py` (`"evi": ("IN-PB-HR",)`) | Limit EVI to AOIs with a defined vegetation question; IN-PB-HR has crop stress. |
+| 4.2 | Plan on-demand EVI | [`gee_sentinel2_ingest_dag.py`](../../ingestion/batch/dags/gee_sentinel2_ingest_dag.py), [`regional_ingest.py`](../../ingestion/scripts/regional_ingest.py) (`"SENTINELHUB_STATS:EVI": "evi"`), `settings.py` (`"evi": ("IN-PB-HR",)`) | Limit EVI to AOIs with a defined vegetation question; IN-PB-HR has crop stress. Trigger manually. |
 | 4.3 | Backfill EVI | `regional_ingest.py --sources evi` | Backfill 2025-11-20 through today with a DG-0 run ID. Do not fill non-acquisition days. |
 
 **Tests:** formula on known reflectances, scaling, clamping, masked-pixel
@@ -274,7 +304,11 @@ exclusion, and sparse-date behavior. Gold already routes EVI
 (`climate_silver_to_gold.py` attributes `{"NDVI", "EVI"}`).
 
 **Exit gate:** EVI is populated on every valid IN-PB-HR acquisition date, and
-the valid-pixel fraction is reported.
+the valid-pixel fraction is reported. The vegetation product's
+`evi_valid_pixel_fraction` is the mean of contributing EVI coverage values;
+the existing `valid_pixel_fraction` also includes other vegetation indices and
+must not be interpreted as EVI-only coverage. The new field is present in the
+2026-12-06 rebuilt serving product.
 
 ### DG-5 — LST/SST ingestion and climatology baselines (P2)
 
@@ -295,6 +329,13 @@ credential, so no new authentication is needed):
 
 **Tests:** unit scaling, QC bit masking, SST land-mask exclusion, baseline
 day-of-year wraparound, and anomaly sign.
+
+**Implementation safety:** Offline baseline preparation and point-in-time
+checks exist, but no real reviewed baseline or trusted artifact loading has
+been established. The production Gold writer supplies no baseline and rejects
+attributed LST/SST rather than deriving one from evaluation observations.
+Live OISST ingestion remains disabled while its ice-band null semantics are
+unverified. See the [thermal baseline contract](./dg5-thermal-baseline-contract.md).
 
 **Exit gate:** LST and SST populate in-scope climate rows, `warming_status`
 is evaluated against a versioned baseline, and `climate_indicator_aoi_daily`

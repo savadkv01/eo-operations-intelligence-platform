@@ -1,0 +1,17 @@
+experiment:
+  name: climate_dust_forecast
+  task: classification
+  label_column: observed_dust_flag
+  time_column: feature_date
+  validation_fraction: 0.2
+readiness:
+  allowed_statuses: [restricted]
+  blocked_views: [dust_aoi_daily]
+acceptance:
+  precision: 0.50
+  recall: 0.50
+data:
+  input: ml/data/climate-dust.parquet
+registry:
+  directory: ml/models/climate-dust
+  stage: Staging

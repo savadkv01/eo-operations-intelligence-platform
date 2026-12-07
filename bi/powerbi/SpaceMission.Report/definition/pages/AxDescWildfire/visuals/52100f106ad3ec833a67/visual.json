@@ -1,0 +1,214 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "52100f106ad3ec833a67",
+  "position": {
+    "x": 537.3333333333334,
+    "y": 560.0,
+    "width": 706.6666666666666,
+    "height": 330,
+    "z": 13,
+    "tabOrder": 13
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "wildfire_daily"
+                    }
+                  },
+                  "Property": "aoi_name"
+                }
+              },
+              "queryRef": "wildfire_daily.aoi_name",
+              "nativeQueryRef": "aoi_name",
+              "displayName": "AOI"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "wildfire_daily"
+                    }
+                  },
+                  "Property": "region"
+                }
+              },
+              "queryRef": "wildfire_daily.region",
+              "nativeQueryRef": "region",
+              "displayName": "Region"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "wildfire_daily"
+                    }
+                  },
+                  "Property": "KPI wildfire_daily - total_detections"
+                }
+              },
+              "queryRef": "wildfire_daily.KPI wildfire_daily - total_detections",
+              "nativeQueryRef": "KPI wildfire_daily - total_detections",
+              "displayName": "Detections"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "wildfire_daily"
+                    }
+                  },
+                  "Property": "AX Wildfire detections per 1000 km2"
+                }
+              },
+              "queryRef": "wildfire_daily.AX Wildfire detections per 1000 km2",
+              "nativeQueryRef": "AX Wildfire detections per 1000 km2",
+              "displayName": "per 1,000 km2"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "wildfire_daily"
+                    }
+                  },
+                  "Property": "AX Wildfire active AOI-days"
+                }
+              },
+              "queryRef": "wildfire_daily.AX Wildfire active AOI-days",
+              "nativeQueryRef": "AX Wildfire active AOI-days",
+              "displayName": "Active days"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "wildfire_daily"
+                    }
+                  },
+                  "Property": "AX Wildfire high-severity AOI-days"
+                }
+              },
+              "queryRef": "wildfire_daily.AX Wildfire high-severity AOI-days",
+              "nativeQueryRef": "AX Wildfire high-severity AOI-days",
+              "displayName": "High/extreme days"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "wildfire_daily"
+                    }
+                  },
+                  "Property": "AX Wildfire persistent share"
+                }
+              },
+              "queryRef": "wildfire_daily.AX Wildfire persistent share",
+              "nativeQueryRef": "AX Wildfire persistent share",
+              "displayName": "Persistent"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "wildfire_daily"
+                    }
+                  },
+                  "Property": "AX Wildfire peak FRP"
+                }
+              },
+              "queryRef": "wildfire_daily.AX Wildfire peak FRP",
+              "nativeQueryRef": "AX Wildfire peak FRP",
+              "displayName": "Peak FRP"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Measure": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "wildfire_daily"
+                  }
+                },
+                "Property": "KPI wildfire_daily - total_detections"
+              }
+            },
+            "direction": "Descending"
+          }
+        ]
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'AOI profile'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            },
+            "transparency": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

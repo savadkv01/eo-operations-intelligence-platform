@@ -199,7 +199,22 @@ def test_openaq_monitor_filter_and_metadata_are_preserved():
     location_params = conn.http.calls[0][1]["params"]
     assert location_params["monitor"] is True
     assert records[0]["is_monitor"] is True
+    assert records[0]["sensor_grade"] == "reference"
     assert records[0]["provider"] == {"name": "CPCB"}
+
+
+def test_openaq_unknown_monitor_metadata_does_not_invent_grade():
+    location = _location(1, "unknown", [_sensor(10, "pm25")])
+    conn = OpenAqConnector(
+        http=SequencedHttp(
+            {"results": [location]},
+            {"results": [_measurement(12.0, "2026-10-30T00:00:00Z")]},
+        ),
+        api_key="k",
+    )
+    records, _ = conn.fetch_raw(aoi_id="AOI-DXB", pollutants=["pm25"])
+    assert records[0]["is_monitor"] is None
+    assert records[0]["sensor_grade"] is None
 
 
 def test_openaq_defaults_start_date_from_requested_end_date():

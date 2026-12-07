@@ -246,3 +246,26 @@ CREATE TABLE IF NOT EXISTS feast.feature_quality_report (
 
 CREATE INDEX IF NOT EXISTS feature_quality_report_view_time
     ON feast.feature_quality_report (view_name, generated_at DESC);
+
+-- An attempt is not evidence that an earlier sync or materialization succeeded.
+CREATE TABLE IF NOT EXISTS feast.feature_lineage_event (
+    event_id TEXT PRIMARY KEY,
+    operation TEXT NOT NULL,
+    view_name TEXT NOT NULL,
+    source TEXT NOT NULL,
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    status TEXT NOT NULL,
+    rows_count BIGINT NOT NULL,
+    serving_run_id TEXT,
+    lineage_status TEXT NOT NULL,
+    observed_candidate_run_id TEXT,
+    observed_build_status TEXT,
+    detail TEXT NOT NULL
+);
+
+ALTER TABLE feast.feature_lineage_event
+    ADD COLUMN IF NOT EXISTS observed_candidate_run_id TEXT,
+    ADD COLUMN IF NOT EXISTS observed_build_status TEXT;
+
+CREATE INDEX IF NOT EXISTS feature_lineage_event_view_time
+    ON feast.feature_lineage_event (view_name, operation, recorded_at DESC);

@@ -44,8 +44,8 @@ def _ingest_scenes(**context) -> dict:
             "window_end": window.end.isoformat()}
 
 
-def _ingest_index(index: str, **context) -> dict:
-    unit_name = f"SENTINELHUB_STATS:{index.upper()}:AOI-DXB"
+def _ingest_index(index: str, aoi_id: str = "AOI-DXB", **context) -> dict:
+    unit_name = f"SENTINELHUB_STATS:{index.upper()}:{aoi_id}"
     window = resolve_dag_window(
         "ingestion", unit_name, initial_days=14, overlap_days=14, end_lag_days=1,
         context=context,
@@ -53,7 +53,7 @@ def _ingest_index(index: str, **context) -> dict:
     result = run_connector_to_bronze(
         GeeSentinel2IndexConnector(),
         index=index,
-        bbox=settings.climate.bbox("AOI-DXB"),
+        bbox=settings.climate.bbox(aoi_id),
         datetime_range=(
             f"{window.start.isoformat()}T00:00:00Z/{window.end.isoformat()}T23:59:59Z"
         ),
@@ -91,4 +91,9 @@ if DAG is not None:
             python_callable=_ingest_index,
             op_kwargs={"index": "NDWI"},
         )
-        scenes >> ndvi >> ndwi
+        evi = PythonOperator(
+            task_id="sentinel2_evi",
+            python_callable=_ingest_index,
+            op_kwargs={"index": "EVI", "aoi_id": "IN-PB-HR"},
+        )
+        scenes >> ndvi >> ndwi >> evi

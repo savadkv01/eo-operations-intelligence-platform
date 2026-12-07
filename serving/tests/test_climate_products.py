@@ -43,6 +43,16 @@ def test_air_quality_missing_dim_is_safe():
     assert r["pm_coverage"] == "pm25_only"
 
 
+def test_air_quality_preserves_grade_separated_values():
+    row = cp.serve_air_quality_daily([{
+        "aoi_key": "A", "date_key": "2026-01-01",
+        "pm25_ref_mean": 20.0, "pm25_lowcost_mean": 45.0,
+        "reference_station_count": 2, "lowcost_station_count": 1,
+    }])[0]
+    assert (row["pm25_ref_mean"], row["pm25_lowcost_mean"]) == (20.0, 45.0)
+    assert (row["reference_station_count"], row["lowcost_station_count"]) == (2, 1)
+
+
 def test_air_quality_without_surface_pm_is_not_evaluated_not_clean():
     r = cp.serve_air_quality_daily([{"aoi_key": "X", "date_key": "d",
                                      "no2_column_mean": 1e-4, "exceedance_flag": False}])[0]
@@ -204,6 +214,15 @@ def test_vegetation_health_unknown_trend_when_missing():
     r = cp.serve_vegetation_health_daily([{"aoi_key": "A", "date_key": "d"}])[0]
     assert r["ndvi_trend_dir"] == "unknown"
     assert (r["crop_stress_flag"], r["crop_stress_status"]) == (None, "not_evaluated")
+
+
+def test_vegetation_serves_evi_specific_coverage():
+    row = cp.serve_vegetation_health_daily([{
+        "aoi_key": "A", "date_key": "d", "valid_pixel_fraction": 0.9,
+        "evi_valid_pixel_fraction": 0.2,
+    }])[0]
+    assert row["valid_pixel_fraction"] == 0.9
+    assert row["evi_valid_pixel_fraction"] == 0.2
 
 
 def test_vegetation_computed_zero_trend_is_flat():

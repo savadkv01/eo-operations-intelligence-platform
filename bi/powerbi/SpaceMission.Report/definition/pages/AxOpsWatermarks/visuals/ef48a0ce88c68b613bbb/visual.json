@@ -1,0 +1,231 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "ef48a0ce88c68b613bbb",
+  "position": {
+    "x": 24.0,
+    "y": 234.0,
+    "width": 706.6666666666666,
+    "height": 300,
+    "z": 10,
+    "tabOrder": 10
+  },
+  "visual": {
+    "visualType": "pivotTable",
+    "query": {
+      "queryState": {
+        "Rows": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "source"
+                }
+              },
+              "queryRef": "IngestionWatermark.source",
+              "nativeQueryRef": "source",
+              "displayName": "Source"
+            }
+          ]
+        },
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "AX Watermark units"
+                }
+              },
+              "queryRef": "IngestionWatermark.AX Watermark units",
+              "nativeQueryRef": "AX Watermark units",
+              "displayName": "Units"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "AX Latest ingestion UTC"
+                }
+              },
+              "queryRef": "IngestionWatermark.AX Latest ingestion UTC",
+              "nativeQueryRef": "AX Latest ingestion UTC",
+              "displayName": "Latest ingestion UTC"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "AX Oldest ingestion UTC"
+                }
+              },
+              "queryRef": "IngestionWatermark.AX Oldest ingestion UTC",
+              "nativeQueryRef": "AX Oldest ingestion UTC",
+              "displayName": "Oldest ingestion UTC"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "AX Earliest window end"
+                }
+              },
+              "queryRef": "IngestionWatermark.AX Earliest window end",
+              "nativeQueryRef": "AX Earliest window end",
+              "displayName": "Earliest window end"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "AX Latest window end"
+                }
+              },
+              "queryRef": "IngestionWatermark.AX Latest window end",
+              "nativeQueryRef": "AX Latest window end",
+              "displayName": "Latest window end"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "AX Max data lag days"
+                }
+              },
+              "queryRef": "IngestionWatermark.AX Max data lag days",
+              "nativeQueryRef": "AX Max data lag days",
+              "displayName": "Max lag (d)"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "AX SLA lag days"
+                }
+              },
+              "queryRef": "IngestionWatermark.AX SLA lag days",
+              "nativeQueryRef": "AX SLA lag days",
+              "displayName": "SLA (d)"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "AX Watermark units stale"
+                }
+              },
+              "queryRef": "IngestionWatermark.AX Watermark units stale",
+              "nativeQueryRef": "AX Watermark units stale",
+              "displayName": "Stale"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "IngestionWatermark"
+                    }
+                  },
+                  "Property": "AX Units with failed last attempt"
+                }
+              },
+              "queryRef": "IngestionWatermark.AX Units with failed last attempt",
+              "nativeQueryRef": "AX Units with failed last attempt",
+              "displayName": "Last failed"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Latest ingestion by source (watermarks)'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            },
+            "transparency": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

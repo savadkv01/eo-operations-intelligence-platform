@@ -185,7 +185,7 @@ SELECT
         WHEN v.ndvi_trend_30d < 0     THEN 'declining'
         ELSE 'flat'
     END AS ndvi_trend_dir,
-    v.valid_pixel_fraction, v.ndvi_health_band,
+    v.valid_pixel_fraction, v.evi_valid_pixel_fraction, v.ndvi_health_band,
     CASE v.ndvi_health_band
         WHEN 0 THEN 'Bare / water' WHEN 1 THEN 'Sparse' WHEN 2 THEN 'Moderate'
         WHEN 3 THEN 'Healthy' WHEN 4 THEN 'Dense' ELSE 'unknown'

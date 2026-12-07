@@ -1,0 +1,16 @@
+experiment:
+  name: climate_aod_to_pm25
+  task: regression
+  label_column: pm25_mean
+  time_column: feature_date
+  validation_fraction: 0.2
+readiness:
+  allowed_statuses: [restricted]
+  blocked_views: [dust_aoi_daily]
+acceptance:
+  mae: 12.0
+data:
+  input: ml/data/climate-aod-pm.parquet
+registry:
+  directory: ml/models/climate-aod-pm
+  stage: Staging

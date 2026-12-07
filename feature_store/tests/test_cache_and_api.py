@@ -36,7 +36,7 @@ def test_readiness_endpoint_discloses_blockers_and_use_limits():
     assert readiness["wildfire_aoi_daily"]["status"] == "restricted"
     assert readiness["air_quality_aoi_daily"]["sla_hours"] == 24
     assert readiness["air_quality_aoi_daily"]["publication_sla_minutes"] == 60
-    assert readiness["dust_aoi_daily"]["status"] == "restricted"
+    assert readiness["dust_aoi_daily"]["status"] == "blocked"
     assert readiness["climate_indicator_aoi_daily"]["status"] == "blocked"
     assert readiness["vegetation_health_aoi_daily"]["status"] == "restricted"
 
@@ -127,6 +127,7 @@ def test_online_endpoint_reports_freshness_per_feature_view(monkeypatch):
     readiness["dust_aoi_daily"] = replace(
         readiness["dust_aoi_daily"],
         status="restricted",
+        use="training_and_online_scoped",
     )
     monkeypatch.setattr(feature_api, "FEATURE_READINESS", readiness)
     monkeypatch.setattr(feature_api, "_cache", FeatureResponseCache())

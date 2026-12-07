@@ -201,6 +201,12 @@ models:
           - dbt_utils.accepted_range:
               min_value: 0
               max_value: 1
+      - name: evi_valid_pixel_fraction
+        description: Mean valid-pixel fraction of contributing EVI observations only.
+        tests:
+          - dbt_utils.accepted_range:
+              min_value: 0
+              max_value: 1
     tests:
       - dbt_utils.unique_combination_of_columns:
           combination_of_columns: [aoi_key, date_key]

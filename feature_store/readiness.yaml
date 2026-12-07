@@ -1,4 +1,4 @@
-as_of: "2026-11-21"
+as_of: "2026-12-06"
 source_plan: ../docs/source-data-analysis/15-data-analysis-readiness-implementation-plan.md
 features:
   - view: wildfire_aoi_daily
@@ -12,7 +12,7 @@ features:
   - view: spectral_index_daily
     status: blocked
     source: Silver silver_index / Gold flood and vegetation products
-    blocker: "silver_index and dependent Gold products have zero rows; source access is unresolved. Do not synthesize imagery features."
+    blocker: "IN-PB-HR EVI is present in serving but has variable, often sparse valid-pixel coverage; Feast synchronization and the use criteria remain unverified."
     work_package: WP2
     use: not_available
     max_age_hours: 744
@@ -48,11 +48,11 @@ features:
     max_age_hours: 168
     availability_lag_hours: 120
   - view: dust_aoi_daily
-    status: restricted
+    status: blocked
     source: Phase 11b serving_dust_event_daily
-    blocker: "The 3,536-row product passed configured completeness checks, but four Indian AOIs were 136.9 hours old against the 96-hour target; retain scoped use until freshness and drift warnings are resolved."
+    blocker: "The product-rule dust target is not independent; METAR labels have not yet met the independent positive-label gate."
     work_package: "WP4; Phase 13b gate review"
-    use: training_and_online_scoped
+    use: not_available
     max_age_hours: 96
     availability_lag_hours: 72
   - view: climate_indicator_aoi_daily
@@ -66,7 +66,7 @@ features:
   - view: vegetation_health_aoi_daily
     status: restricted
     source: Phase 11b serving_vegetation_health_daily
-    blocker: "The 539-row product passed NDVI completeness and freshness checks, but EVI is unavailable across the synced history and NDVI drift warnings remain. Training-only pending coverage validation and owner approval."
+    blocker: "The earlier synced product passed NDVI completeness and freshness checks with drift warnings. Serving now contains IN-PB-HR EVI, but its sparse coverage and Feast synchronization require validation and owner approval."
     work_package: "WP2; Phase 13b gate review"
     use: training_only
     max_age_hours: 240

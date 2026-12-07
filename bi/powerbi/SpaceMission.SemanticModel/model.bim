@@ -12,7 +12,7 @@
     "annotations": [
       {
         "name": "PBI_QueryOrder",
-        "value": "[\"air_quality_daily\", \"aoi_validation\", \"catalog_quality\", \"climate_daily\", \"climate_indicator_daily\", \"dust_event_daily\", \"flood_daily\", \"maritime_activity_daily\", \"platform_daily\", \"scene_catalog\", \"vegetation_health_daily\", \"vessel_activity\", \"wildfire_daily\", \"ReportDate\", \"DataStatus\"]"
+        "value": "[\"air_quality_daily\", \"aoi_validation\", \"catalog_quality\", \"climate_daily\", \"climate_indicator_daily\", \"dust_event_daily\", \"flood_daily\", \"maritime_activity_daily\", \"platform_daily\", \"scene_catalog\", \"vegetation_health_daily\", \"vessel_activity\", \"wildfire_daily\", \"IngestionWatermark\", \"PipelineRunDetail\", \"PipelineRun\", \"ReportDate\", \"DataStatus\"]"
       }
     ],
     "expressions": [
@@ -234,6 +234,209 @@
               {
                 "name": "SupersetMetricSQL",
                 "value": "COUNT(*)"
+              }
+            ]
+          },
+          {
+            "name": "AX AQ evaluated AOI-days",
+            "expression": "CALCULATE(COUNTROWS('air_quality_daily'), NOT ISBLANK('air_quality_daily'[exceedance_flag])) + 0",
+            "description": "AOI-days with an exceedance evaluation. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX AQ exceedance rate",
+            "expression": "DIVIDE([KPI air_quality_daily - exceedance_days], [AX AQ evaluated AOI-days])",
+            "description": "Exceedance share of evaluated AOI-days (not-evaluated days excluded). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.0%",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX AQ mean NO2 column",
+            "expression": "AVERAGE('air_quality_daily'[no2_column_mean])",
+            "description": "Mean TROPOMI NO2 tropospheric column. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Corr PM2.5 vs PM10",
+            "expression": "VAR Points = FILTER('air_quality_daily', NOT ISBLANK('air_quality_daily'[pm25_mean]) && NOT ISBLANK('air_quality_daily'[pm10_mean]))\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, 'air_quality_daily'[pm25_mean])\nVAR MeanY = AVERAGEX(Points, 'air_quality_daily'[pm10_mean])\nVAR Sxy = SUMX(Points, ('air_quality_daily'[pm25_mean] - MeanX) * ('air_quality_daily'[pm10_mean] - MeanY))\nVAR Sxx = SUMX(Points, ('air_quality_daily'[pm25_mean] - MeanX) ^ 2)\nVAR Syy = SUMX(Points, ('air_quality_daily'[pm10_mean] - MeanY) ^ 2)\nRETURN IF(N >= 10, DIVIDE(Sxy, SQRT(Sxx * Syy)))",
+            "description": "Pearson r between AOI-day PM2.5 and PM10 means (n >= 10). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.00",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX PM2.5 last observed date",
+            "expression": "CALCULATE(MAX('air_quality_daily'[event_date]), REMOVEFILTERS('ReportDate'))",
+            "description": "Last date with data in the current non-date filter context. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "yyyy-MM-dd",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX PM2.5 actual",
+            "expression": "VAR LastObserved = [AX PM2.5 last observed date]\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(CurrentDate > LastObserved - 120 && CurrentDate <= LastObserved, [KPI air_quality_daily - mean_pm25])",
+            "description": "Observed daily PM2.5 (ug/m3) for the last 120 days. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0.0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX PM2.5 7-day average",
+            "expression": "VAR LastObserved = [AX PM2.5 last observed date]\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(CurrentDate > LastObserved - 120 && CurrentDate <= LastObserved,\n    AVERAGEX(FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > CurrentDate - 7 && 'ReportDate'[Date] <= CurrentDate),\n        VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI air_quality_daily - mean_pm25], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)))",
+            "description": "Trailing 7-day mean of observed daily values. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0.0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX PM2.5 trend projection",
+            "expression": "VAR LastObserved = [AX PM2.5 last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI air_quality_daily - mean_pm25], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(NOT ISBLANK(Slope) && CurrentDate > LastObserved - 90 && CurrentDate <= LastObserved + 30, MAX(0, Intercept + Slope * (INT(CurrentDate) - INT(LastObserved))))",
+            "description": "Linear trend fit and 30-day projection. Ordinary least squares on observed daily values over the last 90 days to the last observed date; days without observations are excluded, not zero-filled. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0.0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX PM2.5 projection upper",
+            "expression": "VAR LastObserved = [AX PM2.5 last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI air_quality_daily - mean_pm25], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(NOT ISBLANK(StdErr) && CurrentDate > LastObserved && CurrentDate <= LastObserved + 30, Intercept + Slope * (INT(CurrentDate) - INT(LastObserved)) + 1.96 * StdErr)",
+            "description": "Approximate 95% band: projection + 1.96 x residual standard error (parameter uncertainty and autocorrelation ignored). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0.0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX PM2.5 projection lower",
+            "expression": "VAR LastObserved = [AX PM2.5 last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI air_quality_daily - mean_pm25], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(NOT ISBLANK(StdErr) && CurrentDate > LastObserved && CurrentDate <= LastObserved + 30, MAX(0, Intercept + Slope * (INT(CurrentDate) - INT(LastObserved)) - 1.96 * StdErr))",
+            "description": "Approximate 95% band: projection - 1.96 x residual standard error. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0.0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX PM2.5 slope per day",
+            "expression": "VAR LastObserved = [AX PM2.5 last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI air_quality_daily - mean_pm25], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nRETURN Slope",
+            "description": "Fitted daily change (ug/m3/day). Ordinary least squares on observed daily values over the last 90 days to the last observed date; days without observations are excluded, not zero-filled. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.0000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX PM2.5 trend R2",
+            "expression": "VAR LastObserved = [AX PM2.5 last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI air_quality_daily - mean_pm25], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nRETURN IF(NOT ISBLANK(Slope) && Syy > 0, 1 - DIVIDE(Residual, Syy))",
+            "description": "Coefficient of determination of the linear fit; low values mean no reliable trend. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.00",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX PM2.5 trend direction",
+            "expression": "VAR LastObserved = [AX PM2.5 last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI air_quality_daily - mean_pm25], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR RelChange = DIVIDE(Slope * 30, ABS(MeanY))\nVAR R2 = 1 - DIVIDE(Residual, Syy)\nRETURN IF(ISBLANK(Slope), \"Insufficient data\",\n    IF(R2 < 0.05 || ABS(RelChange) < 0.05, \"Stable / no clear trend\",\n        IF(Slope > 0, \"Rising\", \"Falling\")))",
+            "description": "Rising/Falling when R2 >= 0.05 and the 30-day fitted change is at least 5% of the mean. Analytics extension; not a Superset-certified KPI.",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX PM2.5 next 7 days",
+            "expression": "VAR LastObserved = [AX PM2.5 last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI air_quality_daily - mean_pm25], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nRETURN IF(NOT ISBLANK(Slope), MAX(0, Intercept + Slope * 7))",
+            "description": "Trend-based projected value 7 days after last observation. Statistical projection, not an ML model output. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0.0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX PM2.5 last 30 days",
+            "expression": "VAR LastObserved = [AX PM2.5 last observed date]\nRETURN CALCULATE([KPI air_quality_daily - mean_pm25], REMOVEFILTERS('ReportDate'), FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 30 && 'ReportDate'[Date] <= LastObserved))",
+            "description": "Value over the 30 days to the last observation (sum if additive, mean otherwise). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0.0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX PM2.5 change vs prior 30 days",
+            "expression": "VAR LastObserved = [AX PM2.5 last observed date]\nVAR Recent = CALCULATE([KPI air_quality_daily - mean_pm25], REMOVEFILTERS('ReportDate'), FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 30 && 'ReportDate'[Date] <= LastObserved))\nVAR Prior = CALCULATE([KPI air_quality_daily - mean_pm25], REMOVEFILTERS('ReportDate'), FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 60 && 'ReportDate'[Date] <= LastObserved - 30))\nRETURN DIVIDE(Recent - Prior, ABS(Prior))",
+            "description": "Relative change between the last 30 days and the preceding 30 days. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.0%",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX PM2.5 latest z-score",
+            "expression": "VAR LastObserved = [AX PM2.5 last observed date]\nVAR Latest = CALCULATE([KPI air_quality_daily - mean_pm25], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = LastObserved)\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] < LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI air_quality_daily - mean_pm25], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR Spread = STDEVX.S(Points, [@y])\nRETURN IF(COUNTROWS(Points) >= 14 && Spread > 0, DIVIDE(Latest - AVERAGEX(Points, [@y]), Spread))",
+            "description": "Standard score of the latest observation against the preceding 90 days; |z| >= 2 marks an anomaly. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.00",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
               }
             ]
           }
@@ -817,6 +1020,173 @@
                 "value": "AVG(sst_c)"
               }
             ]
+          },
+          {
+            "name": "AX Climate mean NDWI",
+            "expression": "AVERAGE('climate_indicator_daily'[ndwi_mean])",
+            "description": "Mean NDWI surface-water index (LST/SST columns are not yet populated upstream). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDWI last observed date",
+            "expression": "CALCULATE(MAX('climate_indicator_daily'[event_date]), REMOVEFILTERS('ReportDate'))",
+            "description": "Last date with data in the current non-date filter context. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "yyyy-MM-dd",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDWI actual",
+            "expression": "VAR LastObserved = [AX NDWI last observed date]\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(CurrentDate > LastObserved - 120 && CurrentDate <= LastObserved, [AX Climate mean NDWI])",
+            "description": "Observed daily NDWI (NDWI) for the last 120 days. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDWI 7-day average",
+            "expression": "VAR LastObserved = [AX NDWI last observed date]\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(CurrentDate > LastObserved - 120 && CurrentDate <= LastObserved,\n    AVERAGEX(FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > CurrentDate - 7 && 'ReportDate'[Date] <= CurrentDate),\n        VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([AX Climate mean NDWI], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)))",
+            "description": "Trailing 7-day mean of observed daily values. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDWI trend projection",
+            "expression": "VAR LastObserved = [AX NDWI last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([AX Climate mean NDWI], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(NOT ISBLANK(Slope) && CurrentDate > LastObserved - 90 && CurrentDate <= LastObserved + 30, Intercept + Slope * (INT(CurrentDate) - INT(LastObserved)))",
+            "description": "Linear trend fit and 30-day projection. Ordinary least squares on observed daily values over the last 90 days to the last observed date; days without observations are excluded, not zero-filled. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDWI projection upper",
+            "expression": "VAR LastObserved = [AX NDWI last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([AX Climate mean NDWI], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(NOT ISBLANK(StdErr) && CurrentDate > LastObserved && CurrentDate <= LastObserved + 30, Intercept + Slope * (INT(CurrentDate) - INT(LastObserved)) + 1.96 * StdErr)",
+            "description": "Approximate 95% band: projection + 1.96 x residual standard error (parameter uncertainty and autocorrelation ignored). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDWI projection lower",
+            "expression": "VAR LastObserved = [AX NDWI last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([AX Climate mean NDWI], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(NOT ISBLANK(StdErr) && CurrentDate > LastObserved && CurrentDate <= LastObserved + 30, Intercept + Slope * (INT(CurrentDate) - INT(LastObserved)) - 1.96 * StdErr)",
+            "description": "Approximate 95% band: projection - 1.96 x residual standard error. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDWI slope per day",
+            "expression": "VAR LastObserved = [AX NDWI last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([AX Climate mean NDWI], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nRETURN Slope",
+            "description": "Fitted daily change (NDWI/day). Ordinary least squares on observed daily values over the last 90 days to the last observed date; days without observations are excluded, not zero-filled. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.0000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDWI trend R2",
+            "expression": "VAR LastObserved = [AX NDWI last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([AX Climate mean NDWI], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nRETURN IF(NOT ISBLANK(Slope) && Syy > 0, 1 - DIVIDE(Residual, Syy))",
+            "description": "Coefficient of determination of the linear fit; low values mean no reliable trend. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.00",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDWI trend direction",
+            "expression": "VAR LastObserved = [AX NDWI last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([AX Climate mean NDWI], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR RelChange = DIVIDE(Slope * 30, ABS(MeanY))\nVAR R2 = 1 - DIVIDE(Residual, Syy)\nRETURN IF(ISBLANK(Slope), \"Insufficient data\",\n    IF(R2 < 0.05 || ABS(RelChange) < 0.05, \"Stable / no clear trend\",\n        IF(Slope > 0, \"Rising\", \"Falling\")))",
+            "description": "Rising/Falling when R2 >= 0.05 and the 30-day fitted change is at least 5% of the mean. Analytics extension; not a Superset-certified KPI.",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDWI next 7 days",
+            "expression": "VAR LastObserved = [AX NDWI last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([AX Climate mean NDWI], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nRETURN IF(NOT ISBLANK(Slope), Intercept + Slope * 7)",
+            "description": "Trend-based projected value 7 days after last observation. Statistical projection, not an ML model output. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDWI last 30 days",
+            "expression": "VAR LastObserved = [AX NDWI last observed date]\nRETURN CALCULATE([AX Climate mean NDWI], REMOVEFILTERS('ReportDate'), FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 30 && 'ReportDate'[Date] <= LastObserved))",
+            "description": "Value over the 30 days to the last observation (sum if additive, mean otherwise). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDWI change vs prior 30 days",
+            "expression": "VAR LastObserved = [AX NDWI last observed date]\nVAR Recent = CALCULATE([AX Climate mean NDWI], REMOVEFILTERS('ReportDate'), FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 30 && 'ReportDate'[Date] <= LastObserved))\nVAR Prior = CALCULATE([AX Climate mean NDWI], REMOVEFILTERS('ReportDate'), FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 60 && 'ReportDate'[Date] <= LastObserved - 30))\nRETURN DIVIDE(Recent - Prior, ABS(Prior))",
+            "description": "Relative change between the last 30 days and the preceding 30 days. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.0%",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDWI latest z-score",
+            "expression": "VAR LastObserved = [AX NDWI last observed date]\nVAR Latest = CALCULATE([AX Climate mean NDWI], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = LastObserved)\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] < LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([AX Climate mean NDWI], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR Spread = STDEVX.S(Points, [@y])\nRETURN IF(COUNTROWS(Points) >= 14 && Spread > 0, DIVIDE(Latest - AVERAGEX(Points, [@y]), Spread))",
+            "description": "Standard score of the latest observation against the preceding 90 days; |z| >= 2 marks an anomaly. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.00",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
           }
         ]
       },
@@ -1025,6 +1395,197 @@
               {
                 "name": "SupersetMetricSQL",
                 "value": "COUNT(*)"
+              }
+            ]
+          },
+          {
+            "name": "AX Dust mean wind speed",
+            "expression": "AVERAGE('dust_event_daily'[wind_speed_mean])",
+            "description": "Mean wind speed (m/s). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0.00",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Dust mean UV aerosol index",
+            "expression": "AVERAGE('dust_event_daily'[uv_aerosol_index_mean])",
+            "description": "Mean UV aerosol index. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0.00",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Corr wind vs AOD",
+            "expression": "VAR Points = FILTER('dust_event_daily', NOT ISBLANK('dust_event_daily'[wind_speed_mean]) && NOT ISBLANK('dust_event_daily'[aod_mean]))\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, 'dust_event_daily'[wind_speed_mean])\nVAR MeanY = AVERAGEX(Points, 'dust_event_daily'[aod_mean])\nVAR Sxy = SUMX(Points, ('dust_event_daily'[wind_speed_mean] - MeanX) * ('dust_event_daily'[aod_mean] - MeanY))\nVAR Sxx = SUMX(Points, ('dust_event_daily'[wind_speed_mean] - MeanX) ^ 2)\nVAR Syy = SUMX(Points, ('dust_event_daily'[aod_mean] - MeanY) ^ 2)\nRETURN IF(N >= 10, DIVIDE(Sxy, SQRT(Sxx * Syy)))",
+            "description": "Pearson r between AOI-day wind speed and mean AOD (n >= 10). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.00",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX AOD last observed date",
+            "expression": "CALCULATE(MAX('dust_event_daily'[event_date]), REMOVEFILTERS('ReportDate'))",
+            "description": "Last date with data in the current non-date filter context. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "yyyy-MM-dd",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX AOD actual",
+            "expression": "VAR LastObserved = [AX AOD last observed date]\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(CurrentDate > LastObserved - 120 && CurrentDate <= LastObserved, [KPI dust_event_daily - mean_aod])",
+            "description": "Observed daily AOD (AOD) for the last 120 days. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX AOD 7-day average",
+            "expression": "VAR LastObserved = [AX AOD last observed date]\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(CurrentDate > LastObserved - 120 && CurrentDate <= LastObserved,\n    AVERAGEX(FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > CurrentDate - 7 && 'ReportDate'[Date] <= CurrentDate),\n        VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI dust_event_daily - mean_aod], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)))",
+            "description": "Trailing 7-day mean of observed daily values. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX AOD trend projection",
+            "expression": "VAR LastObserved = [AX AOD last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI dust_event_daily - mean_aod], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(NOT ISBLANK(Slope) && CurrentDate > LastObserved - 90 && CurrentDate <= LastObserved + 30, MAX(0, Intercept + Slope * (INT(CurrentDate) - INT(LastObserved))))",
+            "description": "Linear trend fit and 30-day projection. Ordinary least squares on observed daily values over the last 90 days to the last observed date; days without observations are excluded, not zero-filled. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX AOD projection upper",
+            "expression": "VAR LastObserved = [AX AOD last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI dust_event_daily - mean_aod], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(NOT ISBLANK(StdErr) && CurrentDate > LastObserved && CurrentDate <= LastObserved + 30, Intercept + Slope * (INT(CurrentDate) - INT(LastObserved)) + 1.96 * StdErr)",
+            "description": "Approximate 95% band: projection + 1.96 x residual standard error (parameter uncertainty and autocorrelation ignored). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX AOD projection lower",
+            "expression": "VAR LastObserved = [AX AOD last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI dust_event_daily - mean_aod], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(NOT ISBLANK(StdErr) && CurrentDate > LastObserved && CurrentDate <= LastObserved + 30, MAX(0, Intercept + Slope * (INT(CurrentDate) - INT(LastObserved)) - 1.96 * StdErr))",
+            "description": "Approximate 95% band: projection - 1.96 x residual standard error. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX AOD slope per day",
+            "expression": "VAR LastObserved = [AX AOD last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI dust_event_daily - mean_aod], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nRETURN Slope",
+            "description": "Fitted daily change (AOD/day). Ordinary least squares on observed daily values over the last 90 days to the last observed date; days without observations are excluded, not zero-filled. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.0000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX AOD trend R2",
+            "expression": "VAR LastObserved = [AX AOD last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI dust_event_daily - mean_aod], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nRETURN IF(NOT ISBLANK(Slope) && Syy > 0, 1 - DIVIDE(Residual, Syy))",
+            "description": "Coefficient of determination of the linear fit; low values mean no reliable trend. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.00",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX AOD trend direction",
+            "expression": "VAR LastObserved = [AX AOD last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI dust_event_daily - mean_aod], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR RelChange = DIVIDE(Slope * 30, ABS(MeanY))\nVAR R2 = 1 - DIVIDE(Residual, Syy)\nRETURN IF(ISBLANK(Slope), \"Insufficient data\",\n    IF(R2 < 0.05 || ABS(RelChange) < 0.05, \"Stable / no clear trend\",\n        IF(Slope > 0, \"Rising\", \"Falling\")))",
+            "description": "Rising/Falling when R2 >= 0.05 and the 30-day fitted change is at least 5% of the mean. Analytics extension; not a Superset-certified KPI.",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX AOD next 7 days",
+            "expression": "VAR LastObserved = [AX AOD last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI dust_event_daily - mean_aod], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nRETURN IF(NOT ISBLANK(Slope), MAX(0, Intercept + Slope * 7))",
+            "description": "Trend-based projected value 7 days after last observation. Statistical projection, not an ML model output. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX AOD last 30 days",
+            "expression": "VAR LastObserved = [AX AOD last observed date]\nRETURN CALCULATE([KPI dust_event_daily - mean_aod], REMOVEFILTERS('ReportDate'), FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 30 && 'ReportDate'[Date] <= LastObserved))",
+            "description": "Value over the 30 days to the last observation (sum if additive, mean otherwise). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX AOD change vs prior 30 days",
+            "expression": "VAR LastObserved = [AX AOD last observed date]\nVAR Recent = CALCULATE([KPI dust_event_daily - mean_aod], REMOVEFILTERS('ReportDate'), FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 30 && 'ReportDate'[Date] <= LastObserved))\nVAR Prior = CALCULATE([KPI dust_event_daily - mean_aod], REMOVEFILTERS('ReportDate'), FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 60 && 'ReportDate'[Date] <= LastObserved - 30))\nRETURN DIVIDE(Recent - Prior, ABS(Prior))",
+            "description": "Relative change between the last 30 days and the preceding 30 days. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.0%",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX AOD latest z-score",
+            "expression": "VAR LastObserved = [AX AOD last observed date]\nVAR Latest = CALCULATE([KPI dust_event_daily - mean_aod], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = LastObserved)\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] < LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI dust_event_daily - mean_aod], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR Spread = STDEVX.S(Points, [@y])\nRETURN IF(COUNTROWS(Points) >= 14 && Spread > 0, DIVIDE(Latest - AVERAGEX(Points, [@y]), Spread))",
+            "description": "Standard score of the latest observation against the preceding 90 days; |z| >= 2 marks an anomaly. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.00",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
               }
             ]
           }
@@ -1687,6 +2248,161 @@
                 "value": "COUNT(*)"
               }
             ]
+          },
+          {
+            "name": "AX NDVI last observed date",
+            "expression": "CALCULATE(MAX('vegetation_health_daily'[event_date]), REMOVEFILTERS('ReportDate'))",
+            "description": "Last date with data in the current non-date filter context. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "yyyy-MM-dd",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDVI actual",
+            "expression": "VAR LastObserved = [AX NDVI last observed date]\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(CurrentDate > LastObserved - 120 && CurrentDate <= LastObserved, [KPI vegetation_health_daily - mean_ndvi])",
+            "description": "Observed daily NDVI (NDVI) for the last 120 days. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDVI 7-day average",
+            "expression": "VAR LastObserved = [AX NDVI last observed date]\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(CurrentDate > LastObserved - 120 && CurrentDate <= LastObserved,\n    AVERAGEX(FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > CurrentDate - 7 && 'ReportDate'[Date] <= CurrentDate),\n        VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI vegetation_health_daily - mean_ndvi], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)))",
+            "description": "Trailing 7-day mean of observed daily values. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDVI trend projection",
+            "expression": "VAR LastObserved = [AX NDVI last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI vegetation_health_daily - mean_ndvi], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(NOT ISBLANK(Slope) && CurrentDate > LastObserved - 90 && CurrentDate <= LastObserved + 30, Intercept + Slope * (INT(CurrentDate) - INT(LastObserved)))",
+            "description": "Linear trend fit and 30-day projection. Ordinary least squares on observed daily values over the last 90 days to the last observed date; days without observations are excluded, not zero-filled. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDVI projection upper",
+            "expression": "VAR LastObserved = [AX NDVI last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI vegetation_health_daily - mean_ndvi], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(NOT ISBLANK(StdErr) && CurrentDate > LastObserved && CurrentDate <= LastObserved + 30, Intercept + Slope * (INT(CurrentDate) - INT(LastObserved)) + 1.96 * StdErr)",
+            "description": "Approximate 95% band: projection + 1.96 x residual standard error (parameter uncertainty and autocorrelation ignored). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDVI projection lower",
+            "expression": "VAR LastObserved = [AX NDVI last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI vegetation_health_daily - mean_ndvi], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(NOT ISBLANK(StdErr) && CurrentDate > LastObserved && CurrentDate <= LastObserved + 30, Intercept + Slope * (INT(CurrentDate) - INT(LastObserved)) - 1.96 * StdErr)",
+            "description": "Approximate 95% band: projection - 1.96 x residual standard error. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDVI slope per day",
+            "expression": "VAR LastObserved = [AX NDVI last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI vegetation_health_daily - mean_ndvi], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nRETURN Slope",
+            "description": "Fitted daily change (NDVI/day). Ordinary least squares on observed daily values over the last 90 days to the last observed date; days without observations are excluded, not zero-filled. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.0000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDVI trend R2",
+            "expression": "VAR LastObserved = [AX NDVI last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI vegetation_health_daily - mean_ndvi], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nRETURN IF(NOT ISBLANK(Slope) && Syy > 0, 1 - DIVIDE(Residual, Syy))",
+            "description": "Coefficient of determination of the linear fit; low values mean no reliable trend. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.00",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDVI trend direction",
+            "expression": "VAR LastObserved = [AX NDVI last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI vegetation_health_daily - mean_ndvi], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR RelChange = DIVIDE(Slope * 30, ABS(MeanY))\nVAR R2 = 1 - DIVIDE(Residual, Syy)\nRETURN IF(ISBLANK(Slope), \"Insufficient data\",\n    IF(R2 < 0.05 || ABS(RelChange) < 0.05, \"Stable / no clear trend\",\n        IF(Slope > 0, \"Rising\", \"Falling\")))",
+            "description": "Rising/Falling when R2 >= 0.05 and the 30-day fitted change is at least 5% of the mean. Analytics extension; not a Superset-certified KPI.",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDVI next 7 days",
+            "expression": "VAR LastObserved = [AX NDVI last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI vegetation_health_daily - mean_ndvi], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nRETURN IF(NOT ISBLANK(Slope), Intercept + Slope * 7)",
+            "description": "Trend-based projected value 7 days after last observation. Statistical projection, not an ML model output. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDVI last 30 days",
+            "expression": "VAR LastObserved = [AX NDVI last observed date]\nRETURN CALCULATE([KPI vegetation_health_daily - mean_ndvi], REMOVEFILTERS('ReportDate'), FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 30 && 'ReportDate'[Date] <= LastObserved))",
+            "description": "Value over the 30 days to the last observation (sum if additive, mean otherwise). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDVI change vs prior 30 days",
+            "expression": "VAR LastObserved = [AX NDVI last observed date]\nVAR Recent = CALCULATE([KPI vegetation_health_daily - mean_ndvi], REMOVEFILTERS('ReportDate'), FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 30 && 'ReportDate'[Date] <= LastObserved))\nVAR Prior = CALCULATE([KPI vegetation_health_daily - mean_ndvi], REMOVEFILTERS('ReportDate'), FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 60 && 'ReportDate'[Date] <= LastObserved - 30))\nRETURN DIVIDE(Recent - Prior, ABS(Prior))",
+            "description": "Relative change between the last 30 days and the preceding 30 days. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.0%",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX NDVI latest z-score",
+            "expression": "VAR LastObserved = [AX NDVI last observed date]\nVAR Latest = CALCULATE([KPI vegetation_health_daily - mean_ndvi], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = LastObserved)\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] < LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI vegetation_health_daily - mean_ndvi], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR Spread = STDEVX.S(Points, [@y])\nRETURN IF(COUNTROWS(Points) >= 14 && Spread > 0, DIVIDE(Latest - AVERAGEX(Points, [@y]), Spread))",
+            "description": "Standard score of the latest observation against the preceding 90 days; |z| >= 2 marks an anomaly. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.00",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
           }
         ]
       },
@@ -1939,6 +2655,947 @@
                 "value": "AVG(CASE WHEN ems_corroborated THEN 1.0 ELSE 0.0 END)"
               }
             ]
+          },
+          {
+            "name": "AX Wildfire AOI-days",
+            "expression": "COALESCE(COUNTROWS('wildfire_daily'), 0)",
+            "description": "Observed AOI-days. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire active AOI-days",
+            "expression": "CALCULATE(COUNTROWS('wildfire_daily'), 'wildfire_daily'[detections] > 0) + 0",
+            "description": "AOI-days with at least one detection. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire persistent detections",
+            "expression": "SUM('wildfire_daily'[persistent_detections])",
+            "description": "Detections classified persistent heat sources. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire persistent share",
+            "expression": "DIVIDE([AX Wildfire persistent detections], [AX Wildfire persistent detections] + [KPI wildfire_daily - total_detections])",
+            "description": "Persistent industrial heat share of all thermal detections (wildfire detections exclude persistent sources, D-03). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.0%",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire peak FRP",
+            "expression": "MAX('wildfire_daily'[max_frp])",
+            "description": "Peak fire radiative power (MW). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0.0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire high-severity AOI-days",
+            "expression": "CALCULATE(COUNTROWS('wildfire_daily'), 'wildfire_daily'[severity] IN {\"high\", \"extreme\"}) + 0",
+            "description": "AOI-days classified high or extreme. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire detections per 1000 km2",
+            "expression": "DIVIDE([KPI wildfire_daily - total_detections], SUMX(SUMMARIZE('wildfire_daily', 'wildfire_daily'[aoi_key], 'wildfire_daily'[area_km2]), 'wildfire_daily'[area_km2])) * 1000",
+            "description": "Detections normalised by AOI area for the selected period. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0.0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire AOIs",
+            "expression": "DISTINCTCOUNT('wildfire_daily'[aoi_key])",
+            "description": "Distinct AOIs. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Corr detections vs FRP",
+            "expression": "VAR Points = FILTER('wildfire_daily', NOT ISBLANK('wildfire_daily'[detections]) && NOT ISBLANK('wildfire_daily'[mean_frp]))\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, 'wildfire_daily'[detections])\nVAR MeanY = AVERAGEX(Points, 'wildfire_daily'[mean_frp])\nVAR Sxy = SUMX(Points, ('wildfire_daily'[detections] - MeanX) * ('wildfire_daily'[mean_frp] - MeanY))\nVAR Sxx = SUMX(Points, ('wildfire_daily'[detections] - MeanX) ^ 2)\nVAR Syy = SUMX(Points, ('wildfire_daily'[mean_frp] - MeanY) ^ 2)\nRETURN IF(N >= 10, DIVIDE(Sxy, SQRT(Sxx * Syy)))",
+            "description": "Pearson r between AOI-day detections and mean FRP (n >= 10). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.00",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire detections last observed date",
+            "expression": "CALCULATE(MAX('wildfire_daily'[event_date]), REMOVEFILTERS('ReportDate'))",
+            "description": "Last date with data in the current non-date filter context. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "yyyy-MM-dd",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire detections actual",
+            "expression": "VAR LastObserved = [AX Wildfire detections last observed date]\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(CurrentDate > LastObserved - 120 && CurrentDate <= LastObserved, [KPI wildfire_daily - total_detections])",
+            "description": "Observed daily Wildfire detections (detections) for the last 120 days. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire detections 7-day average",
+            "expression": "VAR LastObserved = [AX Wildfire detections last observed date]\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(CurrentDate > LastObserved - 120 && CurrentDate <= LastObserved,\n    AVERAGEX(FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > CurrentDate - 7 && 'ReportDate'[Date] <= CurrentDate),\n        VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI wildfire_daily - total_detections], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)))",
+            "description": "Trailing 7-day mean of observed daily values. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire detections trend projection",
+            "expression": "VAR LastObserved = [AX Wildfire detections last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI wildfire_daily - total_detections], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(NOT ISBLANK(Slope) && CurrentDate > LastObserved - 90 && CurrentDate <= LastObserved + 30, MAX(0, Intercept + Slope * (INT(CurrentDate) - INT(LastObserved))))",
+            "description": "Linear trend fit and 30-day projection. Ordinary least squares on observed daily values over the last 90 days to the last observed date; days without observations are excluded, not zero-filled. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire detections projection upper",
+            "expression": "VAR LastObserved = [AX Wildfire detections last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI wildfire_daily - total_detections], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(NOT ISBLANK(StdErr) && CurrentDate > LastObserved && CurrentDate <= LastObserved + 30, Intercept + Slope * (INT(CurrentDate) - INT(LastObserved)) + 1.96 * StdErr)",
+            "description": "Approximate 95% band: projection + 1.96 x residual standard error (parameter uncertainty and autocorrelation ignored). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire detections projection lower",
+            "expression": "VAR LastObserved = [AX Wildfire detections last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI wildfire_daily - total_detections], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR CurrentDate = MAX('ReportDate'[Date])\nRETURN IF(NOT ISBLANK(StdErr) && CurrentDate > LastObserved && CurrentDate <= LastObserved + 30, MAX(0, Intercept + Slope * (INT(CurrentDate) - INT(LastObserved)) - 1.96 * StdErr))",
+            "description": "Approximate 95% band: projection - 1.96 x residual standard error. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire detections slope per day",
+            "expression": "VAR LastObserved = [AX Wildfire detections last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI wildfire_daily - total_detections], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nRETURN Slope",
+            "description": "Fitted daily change (detections/day). Ordinary least squares on observed daily values over the last 90 days to the last observed date; days without observations are excluded, not zero-filled. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.0000",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire detections trend R2",
+            "expression": "VAR LastObserved = [AX Wildfire detections last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI wildfire_daily - total_detections], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nRETURN IF(NOT ISBLANK(Slope) && Syy > 0, 1 - DIVIDE(Residual, Syy))",
+            "description": "Coefficient of determination of the linear fit; low values mean no reliable trend. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.00",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire detections trend direction",
+            "expression": "VAR LastObserved = [AX Wildfire detections last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI wildfire_daily - total_detections], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nVAR RelChange = DIVIDE(Slope * 30, ABS(MeanY))\nVAR R2 = 1 - DIVIDE(Residual, Syy)\nRETURN IF(ISBLANK(Slope), \"Insufficient data\",\n    IF(R2 < 0.05 || ABS(RelChange) < 0.05, \"Stable / no clear trend\",\n        IF(Slope > 0, \"Rising\", \"Falling\")))",
+            "description": "Rising/Falling when R2 >= 0.05 and the 30-day fitted change is at least 5% of the mean. Analytics extension; not a Superset-certified KPI.",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire detections next 7 days",
+            "expression": "VAR LastObserved = [AX Wildfire detections last observed date]\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] <= LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI wildfire_daily - total_detections], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR N = COUNTROWS(Points)\nVAR MeanX = AVERAGEX(Points, [@x])\nVAR MeanY = AVERAGEX(Points, [@y])\nVAR Sxx = SUMX(Points, ([@x] - MeanX) ^ 2)\nVAR Sxy = SUMX(Points, ([@x] - MeanX) * ([@y] - MeanY))\nVAR Slope = IF(N >= 14 && Sxx > 0, DIVIDE(Sxy, Sxx))\nVAR Intercept = IF(NOT ISBLANK(Slope), MeanY - Slope * MeanX)\nVAR Residual = SUMX(Points, ([@y] - (Intercept + Slope * [@x])) ^ 2)\nVAR Syy = SUMX(Points, ([@y] - MeanY) ^ 2)\nVAR StdErr = IF(NOT ISBLANK(Slope) && N > 2, SQRT(Residual / (N - 2)))\nRETURN IF(NOT ISBLANK(Slope), SUMX(GENERATESERIES(1, 7), MAX(0, Intercept + Slope * [Value])))",
+            "description": "Trend-based projected total for the next 7 days. Statistical projection, not an ML model output. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire detections last 30 days",
+            "expression": "VAR LastObserved = [AX Wildfire detections last observed date]\nRETURN CALCULATE([KPI wildfire_daily - total_detections], REMOVEFILTERS('ReportDate'), FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 30 && 'ReportDate'[Date] <= LastObserved))",
+            "description": "Value over the 30 days to the last observation (sum if additive, mean otherwise). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire detections change vs prior 30 days",
+            "expression": "VAR LastObserved = [AX Wildfire detections last observed date]\nVAR Recent = CALCULATE([KPI wildfire_daily - total_detections], REMOVEFILTERS('ReportDate'), FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 30 && 'ReportDate'[Date] <= LastObserved))\nVAR Prior = CALCULATE([KPI wildfire_daily - total_detections], REMOVEFILTERS('ReportDate'), FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 60 && 'ReportDate'[Date] <= LastObserved - 30))\nRETURN DIVIDE(Recent - Prior, ABS(Prior))",
+            "description": "Relative change between the last 30 days and the preceding 30 days. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.0%",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Wildfire detections latest z-score",
+            "expression": "VAR LastObserved = [AX Wildfire detections last observed date]\nVAR Latest = CALCULATE([KPI wildfire_daily - total_detections], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = LastObserved)\nVAR Points = FILTER(\n    ADDCOLUMNS(\n        FILTER(ALL('ReportDate'[Date]), 'ReportDate'[Date] > LastObserved - 90 && 'ReportDate'[Date] < LastObserved),\n        \"@x\", INT('ReportDate'[Date]) - INT(LastObserved),\n        \"@y\", VAR PointDate = 'ReportDate'[Date] RETURN CALCULATE([KPI wildfire_daily - total_detections], REMOVEFILTERS('ReportDate'), 'ReportDate'[Date] = PointDate)\n    ),\n    NOT ISBLANK([@y])\n)\nVAR Spread = STDEVX.S(Points, [@y])\nRETURN IF(COUNTROWS(Points) >= 14 && Spread > 0, DIVIDE(Latest - AVERAGEX(Points, [@y]), Spread))",
+            "description": "Standard score of the latest observation against the preceding 90 days; |z| >= 2 marks an anomaly. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.00",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "IngestionWatermark",
+        "columns": [
+          {
+            "name": "pipeline_name",
+            "dataType": "string",
+            "sourceColumn": "pipeline_name",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "unit_name",
+            "dataType": "string",
+            "sourceColumn": "unit_name",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "source",
+            "dataType": "string",
+            "sourceColumn": "source",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "scope",
+            "dataType": "string",
+            "sourceColumn": "scope",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "last_window_start",
+            "dataType": "dateTime",
+            "sourceColumn": "last_window_start",
+            "summarizeBy": "none",
+            "formatString": "yyyy-MM-dd"
+          },
+          {
+            "name": "last_window_end",
+            "dataType": "dateTime",
+            "sourceColumn": "last_window_end",
+            "summarizeBy": "none",
+            "formatString": "yyyy-MM-dd"
+          },
+          {
+            "name": "window_days",
+            "dataType": "int64",
+            "sourceColumn": "window_days",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "last_run_id",
+            "dataType": "string",
+            "sourceColumn": "last_run_id",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "last_successful_utc",
+            "dataType": "dateTime",
+            "sourceColumn": "last_successful_utc",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "hours_since_success",
+            "dataType": "double",
+            "sourceColumn": "hours_since_success",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "data_lag_days",
+            "dataType": "int64",
+            "sourceColumn": "data_lag_days",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "expected_lag_days",
+            "dataType": "int64",
+            "sourceColumn": "expected_lag_days",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "freshness_status",
+            "dataType": "string",
+            "sourceColumn": "freshness_status",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "last_attempt_utc",
+            "dataType": "dateTime",
+            "sourceColumn": "last_attempt_utc",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "last_attempt_status",
+            "dataType": "string",
+            "sourceColumn": "last_attempt_status",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "last_attempt_rows",
+            "dataType": "int64",
+            "sourceColumn": "last_attempt_rows",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "last_error",
+            "dataType": "string",
+            "sourceColumn": "last_error",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "attempts",
+            "dataType": "int64",
+            "sourceColumn": "attempts",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "failed_attempts",
+            "dataType": "int64",
+            "sourceColumn": "failed_attempts",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "as_of_utc",
+            "dataType": "dateTime",
+            "sourceColumn": "as_of_utc",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "IngestionWatermark",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Raw = Csv.Document(File.Contents(SnapshotFolder & \"\\IngestionWatermark.csv\"), [Delimiter=\",\", Columns=20, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),\n    Headers = Table.PromoteHeaders(Raw, [PromoteAllScalars=true]),\n    Nulls = Table.ReplaceValue(Headers, \"\\N\", null, Replacer.ReplaceValue, Table.ColumnNames(Headers)),\n    Typed = Table.TransformColumnTypes(Nulls, {{\"pipeline_name\", type text}, {\"unit_name\", type text}, {\"source\", type text}, {\"scope\", type text}, {\"last_window_start\", type datetime}, {\"last_window_end\", type datetime}, {\"window_days\", Int64.Type}, {\"last_run_id\", type text}, {\"last_successful_utc\", type datetime}, {\"hours_since_success\", type number}, {\"data_lag_days\", Int64.Type}, {\"expected_lag_days\", Int64.Type}, {\"freshness_status\", type text}, {\"last_attempt_utc\", type datetime}, {\"last_attempt_status\", type text}, {\"last_attempt_rows\", Int64.Type}, {\"last_error\", type text}, {\"attempts\", Int64.Type}, {\"failed_attempts\", Int64.Type}, {\"as_of_utc\", type datetime}}, \"en-US\")\nin\n    Typed"
+            }
+          }
+        ],
+        "measures": [
+          {
+            "name": "AX Watermark units",
+            "expression": "COALESCE(COUNTROWS('IngestionWatermark'), 0)",
+            "description": "Watermarked source units. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Watermark sources",
+            "expression": "DISTINCTCOUNT('IngestionWatermark'[source])",
+            "description": "Distinct watermarked sources. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Watermark units on time",
+            "expression": "CALCULATE(COUNTROWS('IngestionWatermark'), 'IngestionWatermark'[freshness_status] = \"ON TIME\") + 0",
+            "description": "Units whose data lag is within the source SLA at export time. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Watermark units late",
+            "expression": "CALCULATE(COUNTROWS('IngestionWatermark'), 'IngestionWatermark'[freshness_status] = \"LATE\") + 0",
+            "description": "Units lagging up to twice the source SLA. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Watermark units stale",
+            "expression": "CALCULATE(COUNTROWS('IngestionWatermark'), 'IngestionWatermark'[freshness_status] = \"STALE\") + 0",
+            "description": "Units lagging more than twice the source SLA. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Watermark on-time rate",
+            "expression": "DIVIDE([AX Watermark units on time], [AX Watermark units])",
+            "description": "Share of watermark units within SLA. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.0%",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Latest ingestion UTC",
+            "expression": "MAX('IngestionWatermark'[last_successful_utc])",
+            "description": "Most recent successful watermark advance (UTC). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "yyyy-MM-dd HH:mm",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Oldest ingestion UTC",
+            "expression": "MIN('IngestionWatermark'[last_successful_utc])",
+            "description": "Least recent successful watermark advance (UTC). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "yyyy-MM-dd HH:mm",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Latest window end",
+            "expression": "MAX('IngestionWatermark'[last_window_end])",
+            "description": "Latest ingested window end. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "yyyy-MM-dd",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Earliest window end",
+            "expression": "MIN('IngestionWatermark'[last_window_end])",
+            "description": "Earliest ingested window end. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "yyyy-MM-dd",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Max data lag days",
+            "expression": "MAX('IngestionWatermark'[data_lag_days])",
+            "description": "Days between export date and the last ingested window end. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX SLA lag days",
+            "expression": "MAX('IngestionWatermark'[expected_lag_days])",
+            "description": "Expected maximum data lag. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Max hours since ingestion",
+            "expression": "MAX('IngestionWatermark'[hours_since_success])",
+            "description": "Hours between the last successful advance and export. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0.0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Units with failed last attempt",
+            "expression": "CALCULATE(COUNTROWS('IngestionWatermark'), 'IngestionWatermark'[last_attempt_status] = \"FAILED\") + 0",
+            "description": "Units whose most recent logged attempt failed. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "PipelineRunDetail",
+        "columns": [
+          {
+            "name": "stage",
+            "dataType": "string",
+            "sourceColumn": "stage",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "run_id",
+            "dataType": "string",
+            "sourceColumn": "run_id",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "unit_name",
+            "dataType": "string",
+            "sourceColumn": "unit_name",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "unit_key",
+            "dataType": "string",
+            "sourceColumn": "unit_key",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "source",
+            "dataType": "string",
+            "sourceColumn": "source",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "status",
+            "dataType": "string",
+            "sourceColumn": "status",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "started_utc",
+            "dataType": "dateTime",
+            "sourceColumn": "started_utc",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "ended_utc",
+            "dataType": "dateTime",
+            "sourceColumn": "ended_utc",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "run_date",
+            "dataType": "dateTime",
+            "sourceColumn": "run_date",
+            "summarizeBy": "none",
+            "formatString": "yyyy-MM-dd"
+          },
+          {
+            "name": "duration_seconds",
+            "dataType": "double",
+            "sourceColumn": "duration_seconds",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "rows",
+            "dataType": "int64",
+            "sourceColumn": "rows",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "error_message",
+            "dataType": "string",
+            "sourceColumn": "error_message",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "coverage",
+            "dataType": "string",
+            "sourceColumn": "coverage",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "data_availability",
+            "dataType": "string",
+            "sourceColumn": "data_availability",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "watermark_advanced",
+            "dataType": "boolean",
+            "sourceColumn": "watermark_advanced",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "PipelineRunDetail",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Raw = Csv.Document(File.Contents(SnapshotFolder & \"\\PipelineRunDetail.csv\"), [Delimiter=\",\", Columns=15, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),\n    Headers = Table.PromoteHeaders(Raw, [PromoteAllScalars=true]),\n    Nulls = Table.ReplaceValue(Headers, \"\\N\", null, Replacer.ReplaceValue, Table.ColumnNames(Headers)),\n    Typed = Table.TransformColumnTypes(Nulls, {{\"stage\", type text}, {\"run_id\", type text}, {\"unit_name\", type text}, {\"unit_key\", type text}, {\"source\", type text}, {\"status\", type text}, {\"started_utc\", type datetime}, {\"ended_utc\", type datetime}, {\"run_date\", type datetime}, {\"duration_seconds\", type number}, {\"rows\", Int64.Type}, {\"error_message\", type text}, {\"coverage\", type text}, {\"data_availability\", type text}, {\"watermark_advanced\", type logical}}, \"en-US\")\nin\n    Typed"
+            }
+          }
+        ],
+        "measures": [
+          {
+            "name": "AX Unit executions",
+            "expression": "COALESCE(COUNTROWS('PipelineRunDetail'), 0)",
+            "description": "Logged unit executions. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Successful executions",
+            "expression": "CALCULATE(COUNTROWS('PipelineRunDetail'), 'PipelineRunDetail'[status] = \"SUCCESS\") + 0",
+            "description": "Executions with SUCCESS status. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Failed executions",
+            "expression": "CALCULATE(COUNTROWS('PipelineRunDetail'), 'PipelineRunDetail'[status] = \"FAILED\") + 0",
+            "description": "Executions with FAILED status. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Partial executions",
+            "expression": "CALCULATE(COUNTROWS('PipelineRunDetail'), 'PipelineRunDetail'[status] = \"PARTIAL\") + 0",
+            "description": "Executions with PARTIAL status. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Execution success rate",
+            "expression": "DIVIDE([AX Successful executions], CALCULATE(COUNTROWS('PipelineRunDetail'), 'PipelineRunDetail'[status] <> \"RUNNING\"))",
+            "description": "SUCCESS share of completed executions (RUNNING excluded). Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.0%",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Rows processed",
+            "expression": "SUM('PipelineRunDetail'[rows])",
+            "description": "Rows reported by unit executions. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Avg unit duration s",
+            "expression": "AVERAGE('PipelineRunDetail'[duration_seconds])",
+            "description": "Mean unit execution duration in seconds. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0.0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX P95 unit duration s",
+            "expression": "VAR Timed = FILTER('PipelineRunDetail', NOT ISBLANK('PipelineRunDetail'[duration_seconds]))\nRETURN IF(COUNTROWS(Timed) > 0, PERCENTILEX.INC(Timed, 'PipelineRunDetail'[duration_seconds], 0.95))",
+            "description": "95th percentile unit execution duration in seconds. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0.0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Runs with executions",
+            "expression": "DISTINCTCOUNT('PipelineRunDetail'[run_id])",
+            "description": "Distinct run identifiers. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Last execution UTC",
+            "expression": "MAX('PipelineRunDetail'[started_utc])",
+            "description": "Latest logged execution start. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "yyyy-MM-dd HH:mm",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Last successful execution UTC",
+            "expression": "CALCULATE(MAX('PipelineRunDetail'[ended_utc]), 'PipelineRunDetail'[status] = \"SUCCESS\")",
+            "description": "Latest successful execution end. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "yyyy-MM-dd HH:mm",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Last execution status",
+            "expression": "VAR LastStart = MAX('PipelineRunDetail'[started_utc])\nRETURN CALCULATE(MAX('PipelineRunDetail'[status]), 'PipelineRunDetail'[started_utc] = LastStart)",
+            "description": "Status of the most recent execution in context. Analytics extension; not a Superset-certified KPI.",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "PipelineRun",
+        "columns": [
+          {
+            "name": "stage",
+            "dataType": "string",
+            "sourceColumn": "stage",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "run_id",
+            "dataType": "string",
+            "sourceColumn": "run_id",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "parent_run_id",
+            "dataType": "string",
+            "sourceColumn": "parent_run_id",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "status",
+            "dataType": "string",
+            "sourceColumn": "status",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "triggered_by",
+            "dataType": "string",
+            "sourceColumn": "triggered_by",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "started_utc",
+            "dataType": "dateTime",
+            "sourceColumn": "started_utc",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "ended_utc",
+            "dataType": "dateTime",
+            "sourceColumn": "ended_utc",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "run_date",
+            "dataType": "dateTime",
+            "sourceColumn": "run_date",
+            "summarizeBy": "none",
+            "formatString": "yyyy-MM-dd"
+          },
+          {
+            "name": "duration_seconds",
+            "dataType": "double",
+            "sourceColumn": "duration_seconds",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "total_rows",
+            "dataType": "int64",
+            "sourceColumn": "total_rows",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "error_message",
+            "dataType": "string",
+            "sourceColumn": "error_message",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "PipelineRun",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let\n    Raw = Csv.Document(File.Contents(SnapshotFolder & \"\\PipelineRun.csv\"), [Delimiter=\",\", Columns=11, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),\n    Headers = Table.PromoteHeaders(Raw, [PromoteAllScalars=true]),\n    Nulls = Table.ReplaceValue(Headers, \"\\N\", null, Replacer.ReplaceValue, Table.ColumnNames(Headers)),\n    Typed = Table.TransformColumnTypes(Nulls, {{\"stage\", type text}, {\"run_id\", type text}, {\"parent_run_id\", type text}, {\"status\", type text}, {\"triggered_by\", type text}, {\"started_utc\", type datetime}, {\"ended_utc\", type datetime}, {\"run_date\", type datetime}, {\"duration_seconds\", type number}, {\"total_rows\", Int64.Type}, {\"error_message\", type text}}, \"en-US\")\nin\n    Typed"
+            }
+          }
+        ],
+        "measures": [
+          {
+            "name": "AX Pipeline runs",
+            "expression": "COALESCE(COUNTROWS('PipelineRun'), 0)",
+            "description": "Logged stage runs. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Pipeline run success rate",
+            "expression": "DIVIDE(CALCULATE(COUNTROWS('PipelineRun'), 'PipelineRun'[status] = \"SUCCESS\"), CALCULATE(COUNTROWS('PipelineRun'), 'PipelineRun'[status] <> \"RUNNING\"))",
+            "description": "SUCCESS share of completed stage runs. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "0.0%",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
+          },
+          {
+            "name": "AX Avg pipeline duration min",
+            "expression": "DIVIDE(AVERAGE('PipelineRun'[duration_seconds]), 60)",
+            "description": "Mean stage run duration in minutes. Analytics extension; not a Superset-certified KPI.",
+            "formatString": "#,0.0",
+            "annotations": [
+              {
+                "name": "AnalyticsExtension",
+                "value": "true"
+              }
+            ]
           }
         ]
       },
@@ -2143,6 +3800,26 @@
         "name": "088e161281d06333eb8a",
         "fromTable": "wildfire_daily",
         "fromColumn": "event_date",
+        "toTable": "ReportDate",
+        "toColumn": "Date",
+        "fromCardinality": "many",
+        "toCardinality": "one",
+        "crossFilteringBehavior": "oneDirection"
+      },
+      {
+        "name": "76308e5c5a884c077690",
+        "fromTable": "PipelineRunDetail",
+        "fromColumn": "run_date",
+        "toTable": "ReportDate",
+        "toColumn": "Date",
+        "fromCardinality": "many",
+        "toCardinality": "one",
+        "crossFilteringBehavior": "oneDirection"
+      },
+      {
+        "name": "e6ee496ed7548fc25f25",
+        "fromTable": "PipelineRun",
+        "fromColumn": "run_date",
         "toTable": "ReportDate",
         "toColumn": "Date",
         "fromCardinality": "many",
